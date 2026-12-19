@@ -117,7 +117,7 @@ async function startBot() {
         if (!answer || !guard.allow(chat, normalise(query))) continue;
         await sock.sendMessage(chat, { text: FOOTER ? `${answer}\n\n${FOOTER}` : answer }, { quoted: msg });
       } catch (e) {
-        console.error(`[${new Date().toISOString()}] Could not answer a message:`, e.message);
+        console.error(`[${new Date().toISOString()}] Could not answer a message:`, e.stack || e.message);
       }
     }
   });
