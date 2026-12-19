@@ -1,0 +1,48 @@
+{
+  "note": "Example only. Copy this folder to data/ and put your class's real timetable in it.",
+  "weekly": [
+    {
+      "day": "Monday",
+      "start": "08:00",
+      "end": "10:00",
+      "course": "PHY101",
+      "type": "Lecture",
+      "venue": "Lecture Theatre 1"
+    },
+    {
+      "day": "Saturday",
+      "start": "09:00",
+      "end": "11:00",
+      "course": "MTH101",
+      "type": "Lecture",
+      "venue": "LT 2",
+      "datedOnly": true
+    }
+  ],
+  "events": [
+    {
+      "date": "2030-01-12",
+      "start": "09:00",
+      "end": "11:00",
+      "course": "MTH101",
+      "kind": "class",
+      "what": "Lecture",
+      "venue": "LT 2"
+    },
+    {
+      "date": "2030-02-01",
+      "start": "09:00",
+      "end": "12:00",
+      "course": "PHY101",
+      "kind": "exam",
+      "what": "Exam (CBT)",
+      "venue": "Exam hall"
+    },
+    {
+      "date": "2030-01-20",
+      "course": "PHY101",
+      "kind": "deadline",
+      "what": "Assignment 1 due"
+    }
+  ]
+}

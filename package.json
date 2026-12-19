@@ -1,10 +1,12 @@
 {
-  "name": "wa.faq.bot",
+  "name": "physics-faqbot",
   "version": "1.0.0",
-  "description": "",
+  "description": "WhatsApp FAQ bot for the Department of Physics",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js",
+    "test": "node --test test/",
+    "check": "node -e \"import('./src/data.js').then(m=>{const r=m.loadData(process.argv[1]||'./data');console.log(r.problems.length?r.problems.join('\\n'):'data OK');process.exit(r.problems.length?1:0)})\""
   },
   "keywords": [],
   "type": "module",
@@ -13,5 +15,8 @@
     "@whiskeysockets/baileys": "^7.2.4",
     "pino": "^10.4.0",
     "qrcode-terminal": "^0.12.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

@@ -1,133 +1,72 @@
-# WhatsApp FAQ Bot (Template)
+# The Department of Physics: WhatsApp FAQ bot
 
-A lightweight Node.js WhatsApp FAQ bot built with `@whiskeysockets/baileys`. It responds to `.bot`-prefixed messages in both DMs and group chats, supports structured links (e.g., Google Drive), and appends a fixed footer tag (`[The Department of Physics FAQ Bot]`, purely for my own selfish reason.) .
+Answers common class questions on WhatsApp: today's timetable, exam dates, what's due, where the notes are,
+how to use the CBT. Built on [`@whiskeysockets/baileys`](https://github.com/WhiskeySockets/Baileys).
+Based on the template by @faceless6135.
 
-## Features
-- Pairing-code login (no QR scanning needed).
-- Responds only to messages starting with `.bot`.
-- Works in both DMs and group chats.
-- Simple JSON-based FAQ store (`faqs.json`) with optional link attachments.
+## What people can ask
+In groups, start with `.bot`. In a private chat with the bot, `.bot` is optional.
 
----
+| Message | Answer |
+|---|---|
+| `.bot help` | What the bot can answer |
+| `.bot timetable`, `.bot tomorrow`, `.bot monday` | Classes that day (Lagos time) |
+| `.bot exams`, `.bot phy103 exam` | Exam dates, all or one course |
+| `.bot next` | Tests, deadlines and exams coming up |
+| `.bot phy101` | When and where a course holds, and what's coming up for it |
+| `.bot notes`, `.bot cbt`, ... | Anything in `data/faqs.json` |
 
-## 1. Run on Termux (Android)
+Typos and chat spelling are understood ("wen is d phy-cm 103 exm"). Words match whole, so "lab" doesn't match
+"syllabus", and the best-matching answer wins. To avoid spam, a chat gets at most one reply every 4 seconds and
+the same question once a minute, and messages that arrived while the bot was offline are skipped.
 
-### Install prerequisites
+**Admin** (private chat, from the bot's own phone or a number in `ADMIN_NUMBERS`):
+`.bot reload` reloads the data files without a restart and reports mistakes; `.bot status`.
+
+## Set up
+Needs Node.js 20 or newer.
 ```bash
-pkg update && pkg upgrade -y
-pkg install nodejs git -y
+git clone https://github.com/sauron139/faqbot.git && cd faqbot
+npm ci
+cp -r data.example data        # then put your real answers and timetable in data/
+cp .env.example .env           # optional settings
+npm run check                  # checks data/ for mistakes
+npm test
+npm start                      # first run: enter the number, then type the pairing code on that phone
 ```
+Linking: on the bot's phone, **WhatsApp → Linked devices → Link a device → Link with phone number instead**.
+Use a separate SIM for the bot, not your personal number: WhatsApp can ban numbers it thinks are bots.
 
-### Clone and install
+`data/` and `auth_info/` are not committed. `auth_info/` is the login: anyone with it can use that WhatsApp account.
 
-```bash
-git clone https://github.com/faceless6135/faqbot.git
-cd faqbot
-npm install
-
-```
-
-### Add your FAQs
-
-Edit `faqs.json` (see `faqs.example.json` for the expected format):
-
-```bash
-nano faqs.json
-
-```
-
-### Start and pair
-
-```bash
-node index.js
-
-```
-
-1. Enter your WhatsApp number with country code and no `+` or spaces (e.g. `2348012345678`).
-2. Copy the pairing code printed in the terminal.
-3. On WhatsApp, go to **Linked Devices → Link with phone number** and enter the code.
-4. Once connected, test by sending `.bot <keyword>` from another device or inside a group.
-
-*(Tip: run `termux-wake-lock` to reduce Android killing Termux in the background.)*
-
----
-
-## 2. Run 24/7 on a Linux VPS (Ubuntu/Debian)
-
-### Install Node.js (v20+) and Git
-
-```bash
-sudo apt update && sudo apt install -y git curl
-curl -fsSL [https://deb.nodesource.com/setup_20.x](https://deb.nodesource.com/setup_20.x) | sudo -E bash -
-sudo apt install -y nodejs
-
-```
-
-### Clone and install
-
-```bash
-git clone https://github.com/faceless6135/faqbot.git
-cd faqbot
-npm install
-
-```
-
-### Authenticate
-
-* **Pair directly on the VPS:** Run `node index.js`, enter your phone number and pairing code in WhatsApp, wait for it to connect, then press `Ctrl+C`.
-
-
-### Keep it running with PM2
-
+### Keep it running on a server (Ubuntu)
 ```bash
 sudo npm install -g pm2
 pm2 start index.js --name faqbot
-pm2 save
-pm2 startup
-
+pm2 save && pm2 startup        # then run the command it prints
+pm2 logs faqbot
 ```
 
-*(Run the command `pm2 startup` prints so the bot auto-starts after a reboot.)*
-
-### Updating FAQs on the VPS
-
-After editing or replacing `faqs.json`:
-
-```bash
-pm2 restart faqbot
-
-```
-
----
-
-## FAQ Schema (`faqs.json`)
-
-`faqs.json` must be a JSON array. Each entry follows this shape:
-
+## Data files
+**`data/faqs.json`**: a list of answers.
 ```json
 [
-  {
-    "id": "example-hours",
-    "tag": "INFO",
-    "keywords": ["hours", "office hours"],
-    "answer": "Your answer here. WhatsApp *bold* and _italic_ work.",
-    "links": [
-      {
-        "label": "Resource",
-        "url": "[https://drive.google.com/](https://drive.google.com/)..."
-      }
-    ]
-  },
-  {
-    "id": "fallback",
-    "tag": "FAQ",
-    "keywords": [],
-    "answer": "Ask an admin.",
-    "links": []
-  }
+  { "id": "notes", "keywords": ["notes", "drive", "slides"],
+    "answer": "Notes are in the class Drive. *bold* and _italic_ work.",
+    "links": [{ "label": "Class Drive", "url": "https://drive.google.com/..." }] },
+  { "id": "fallback", "keywords": [], "answer": "Sorry, I don't know that yet. Ask the course rep." }
 ]
-
 ```
+**`data/schedule.json`**: `weekly` (repeating timetable) and `events` (dated items).
+```json
+{
+  "weekly": [{ "day": "Monday", "start": "08:00", "end": "10:00", "course": "PHY101", "type": "Lecture", "venue": "LT 1" },
+             { "day": "Saturday", "start": "09:00", "end": "11:00", "course": "MTH101", "type": "Lecture", "venue": "LT 2", "datedOnly": true }],
+  "events": [{ "date": "2027-01-27", "start": "09:00", "end": "12:00", "course": "PHY103", "kind": "exam", "what": "Exam (CBT)", "venue": "DLI" },
+             { "date": "2027-01-09", "start": "09:00", "end": "11:00", "course": "MTH101", "kind": "class", "what": "Lecture", "venue": "LT 2" }]
+}
+```
+`kind` is `exam`, `test`, `deadline`, `class` or `other`. A weekly slot with `"datedOnly": true` shows only on dates
+that have a matching `class` event. After editing, send `.bot reload` (or restart).
 
-## Notes
-* Restart the bot after editing `faqs.json` so changes take effect.
+Never put phone numbers or private messages in the data files.

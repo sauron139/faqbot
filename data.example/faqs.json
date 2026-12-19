@@ -1,0 +1,79 @@
+[
+  {
+    "id": "cbt",
+    "keywords": [
+      "cbt",
+      "practice",
+      "past questions",
+      "pq",
+      "kynye"
+    ],
+    "answer": "📱 *Kynye CBT*: practise past questions in a timed CBT, with answers explained.\n1. Open the link below\n2. *Create an account* with your email and choose your department\n3. Open the link we email you (check spam), then sign in.\nYou can also practise as a guest without an account.",
+    "links": [
+      {
+        "label": "Kynye CBT",
+        "url": "https://cbt.kynye.com/signup/"
+      }
+    ]
+  },
+  {
+    "id": "notes",
+    "keywords": [
+      "notes",
+      "drive",
+      "slides",
+      "materials",
+      "handout",
+      "textbook"
+    ],
+    "answer": "📂 Lecture slides, notes, assignments and past questions are in the class Google Drive folder, one folder per course.",
+    "links": [
+      {
+        "label": "Class Drive",
+        "url": "https://drive.google.com/drive/folders/YOUR_FOLDER_ID"
+      }
+    ]
+  },
+  {
+    "id": "phy107-portal",
+    "keywords": [
+      "phy107 portal",
+      "varsityreghub",
+      "practical portal",
+      "lab manual"
+    ],
+    "answer": "🔬 PHY107 (practical physics) information is posted on the portal below. Check it before each practical.",
+    "links": [
+      {
+        "label": "Portal",
+        "url": "https://varsityreghub.com"
+      }
+    ]
+  },
+  {
+    "id": "venues",
+    "keywords": [
+      "dli a",
+      "dli b",
+      "dli c",
+      "venue key",
+      "where is dli"
+    ],
+    "answer": "🏫 *Venue key*\n• DLI A = DLI Lecture Theatre\n• DLI B = DLI Block 1, First Floor\n• DLI C = DLI Block 2, Second Floor"
+  },
+  {
+    "id": "courses",
+    "keywords": [
+      "courses",
+      "course list",
+      "what courses",
+      "units"
+    ],
+    "answer": "📚 *100L first semester courses (Physics)*\nBIO101, BIO107 (practical), CHM101, CHM107 (practical), COS101, GST111, MTH101, PHY101, PHY103, PHY107 (practical).\nType *.bot phy101* (or any code) for when and where it holds."
+  },
+  {
+    "id": "fallback",
+    "keywords": [],
+    "answer": "Sorry, I don't have an answer for that yet. Please ask the course rep."
+  }
+]

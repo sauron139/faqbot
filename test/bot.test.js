@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import { reply } from '../src/commands.js';
+import { makeGuard } from '../src/guard.js';
+import { bestFaq, validateFaqs } from '../src/matcher.js';
+import { classesOn, upcoming, validateSchedule } from '../src/schedule.js';
+import { normalise, similar } from '../src/text.js';
+
+const faqs = JSON.parse(fs.readFileSync(new URL('../data.example/faqs.json', import.meta.url)));
+const schedule = JSON.parse(fs.readFileSync(new URL('../data.example/schedule.json', import.meta.url)));
+const at = (iso) => new Date(iso);                       // times below are UTC; Lagos is UTC+1
+const ctx = (now, extra = {}) => ({ faqs, schedule, prefix: '.bot', isGroup: true, now: at(now), ...extra });
+
+test('example data passes its own checks', () => {
+  assert.deepEqual(validateFaqs(faqs), []);
+  assert.deepEqual(validateSchedule(schedule), []);
+});
+
+test('normalise: shorthand, punctuation and course codes', () => {
+  assert.equal(normalise('Wen is d PHY-CM 103 exm?? abeg'), 'when is the phy103 exam');
+  assert.equal(normalise('phy 101'), 'phy101');
+});
+
+test('typos only on longer words; course codes exact', () => {
+  assert.ok(similar('timetabel', 'timetable'));
+  assert.ok(!similar('lab', 'lap'));
+  assert.ok(!similar('phy103', 'phy101'));
+});
+
+test('whole words only: "lab" does not match inside "syllabus"', () => {
+  const f = [{ id: 'lab', keywords: ['lab'], answer: 'L' }];
+  assert.equal(bestFaq(f, 'where is the syllabus'), null);
+  assert.equal(bestFaq(f, 'which lab')?.faq.id, 'lab');
+});
+
+test('best match wins, not the first listed', () => {
+  const f = [{ id: 'a', keywords: ['hours'], answer: 'A' }, { id: 'b', keywords: ['office hours'], answer: 'B' }];
+  assert.equal(bestFaq(f, 'what are the office hours')?.faq.id, 'b');
+});
+
+test('groups need the prefix; private chats do not', () => {
+  assert.equal(reply('cbt', ctx('2030-01-10T10:00:00Z')), null);
+  assert.match(reply('.bot cbt', ctx('2030-01-10T10:00:00Z')), /cbt\.kynye\.com/);
+  assert.match(reply('cbt', ctx('2030-01-10T10:00:00Z', { isGroup: false })), /cbt\.kynye\.com/);
+  assert.match(reply('.BOT CBT', ctx('2030-01-10T10:00:00Z')), /Kynye/);
+});
+
+test('help and fallback', () => {
+  assert.match(reply('.bot', ctx('2030-01-10T10:00:00Z')), /timetable/);
+  assert.match(reply('.bot help', ctx('2030-01-10T10:00:00Z')), /exams/);
+  assert.match(reply('.bot who won the match', ctx('2030-01-10T10:00:00Z')), /course rep[\s\S]*\.bot help/);
+});
+
+test('timetable uses Lagos time: 23:30 UTC Sunday is already Monday in Lagos', () => {
+  // 2030-01-06 is a Sunday; 23:30 UTC = 00:30 Monday in Lagos
+  assert.match(reply('.bot timetable', ctx('2030-01-06T23:30:00Z')), /Mon 7 Jan[\s\S]*PHY101/);
+  assert.match(reply('.bot tomorrow', ctx('2030-01-06T10:00:00Z')), /Mon 7 Jan[\s\S]*PHY101/);
+});
+
+test('dated-only classes appear only on their dates', () => {
+  assert.equal(classesOn(schedule, '2030-01-12').length, 1);   // Saturday with an MTH101 date
+  assert.equal(classesOn(schedule, '2030-01-19').length, 0);   // Saturday without
+  assert.match(reply('.bot saturday', ctx('2030-01-14T10:00:00Z')), /No classes/);
+});
+
+test('exams and what is coming up', () => {
+  assert.match(reply('.bot exams', ctx('2030-01-10T10:00:00Z')), /PHY101[\s\S]*Exam/);
+  assert.match(reply('.bot when is phy-cm 101 exam', ctx('2030-01-10T10:00:00Z')), /PHY101/);
+  assert.match(reply('.bot mth101 exam', ctx('2030-01-10T10:00:00Z')), /No MTH101 exam/);
+  assert.match(reply('.bot next', ctx('2030-01-10T10:00:00Z')), /Assignment 1 due/);
+  assert.equal(upcoming(schedule, '2030-03-01').length, 0);
+  assert.match(reply('.bot phy101', ctx('2030-01-10T10:00:00Z')), /Monday 08:00–10:00/);
+});
+
+test('flood guard', () => {
+  const g = makeGuard({ chatGapMs: 4000, repeatMs: 60000, maxAgeS: 120 });
+  const t = 1_800_000_000_000;
+  assert.ok(g.allow('c', 'exam', t));
+  assert.ok(!g.allow('c', 'cbt', t + 1000));    // too soon in the same chat
+  assert.ok(g.allow('d', 'exam', t + 1000));    // another chat is fine
+  assert.ok(!g.allow('c', 'exam', t + 10000));  // same question within a minute
+  assert.ok(g.allow('c', 'cbt', t + 10000));
+  assert.ok(g.tooOld(1000, 1000 * 1000 + 200000));
+  assert.ok(!g.tooOld(1000, 1000 * 1000 + 60000));
+});
+
+test('commands forgive typos, and "next" looks further ahead when the next 3 weeks are empty', () => {
+  assert.match(reply('.bot timetabel', ctx('2030-01-06T10:00:00Z')), /Sun 6 Jan/);
+  assert.match(reply('.bot next', ctx('2029-12-01T10:00:00Z')), /After that:[\s\S]*Assignment 1/);
+});

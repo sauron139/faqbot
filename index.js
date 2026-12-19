@@ -1,116 +1,127 @@
-import fs from "node:fs";
-import readline from "node:readline";
-import makeWASocket, {
-  DisconnectReason,
-  useMultiFileAuthState,
-  fetchLatestBaileysVersion,
-} from "@whiskeysockets/baileys";
-import { Boom } from "@hapi/boom";
-import pino from "pino";
-import { findFaqAnswer } from "./matcher.js";
+// WhatsApp FAQ bot for the department: answers ".bot ..." questions from data/faqs.json and data/schedule.json.
+import fs from 'node:fs';
+import readline from 'node:readline';
+import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, isJidBroadcast, isJidGroup,
+  isJidStatusBroadcast, useMultiFileAuthState } from '@whiskeysockets/baileys';
+import pino from 'pino';
+import { reply } from './src/commands.js';
+import { loadData } from './src/data.js';
+import { makeGuard } from './src/guard.js';
+import { normalise } from './src/text.js';
 
-const faqs = JSON.parse(fs.readFileSync("./faqs.json", "utf8"));
-const logger = pino({ level: "silent" });
-const FOOTER_TAG = "[The Department of Physics FAQ Bot]";
+// Settings come from the environment (or a .env file next to this one). Phone numbers never go in the code.
+if (fs.existsSync('.env')) {
+  for (const line of fs.readFileSync('.env', 'utf8').split('\n')) {
+    const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
+    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+const PREFIX = process.env.BOT_PREFIX || '.bot';
+const FOOTER = process.env.BOT_FOOTER ?? '_Physics 100L FAQ bot · type .bot help_';
+const DATA_DIR = process.env.DATA_DIR || './data';
+const TZ = process.env.BOT_TIMEZONE || 'Africa/Lagos';
+const DM_WITHOUT_PREFIX = process.env.DM_WITHOUT_PREFIX !== 'false';
+const ADMINS = new Set((process.env.ADMIN_NUMBERS || '').split(',').map(n => n.replace(/\D/g, '')).filter(Boolean));
+const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
+const started = Date.now();
+const guard = makeGuard();
 
-function askQuestion(query) {
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  return new Promise((resolve) =>
-    rl.question(query, (ans) => {
-      rl.close();
-      resolve(ans.trim());
-    })
-  );
+let { data, problems } = loadData(DATA_DIR);
+if (problems.length) console.warn('Data problems:\n  ' + problems.join('\n  '));
+console.log(`Loaded ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.`);
+
+function ask(q) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise(res => rl.question(q, a => { rl.close(); res(a.trim()); }));
 }
 
-function extractText(msg) {
-  const m = msg.message;
-  if (!m) return "";
-  return (
-    m.conversation ||
-    m.extendedTextMessage?.text ||
-    m.imageMessage?.caption ||
-    m.videoMessage?.caption ||
-    ""
-  );
+function textOf(msg) {
+  const m = msg.message?.ephemeralMessage?.message || msg.message?.viewOnceMessageV2?.message || msg.message;
+  return m?.conversation || m?.extendedTextMessage?.text || m?.imageMessage?.caption || m?.videoMessage?.caption || '';
 }
 
+/** The sender's phone number if WhatsApp gives it (it may hide it behind a private id). */
+function senderNumber(msg) {
+  const k = msg.key;
+  const jid = [k.participantAlt, k.remoteJidAlt, k.participant, k.remoteJid].find(j => j && j.endsWith('@s.whatsapp.net'));
+  return jid ? jid.split('@')[0].split(':')[0] : null;
+}
+
+function adminCommand(query) {
+  const cmd = normalise(query);
+  if (cmd === 'reload') {
+    const r = loadData(DATA_DIR, data);
+    data = r.data;
+    return r.problems.length
+      ? `⚠️ Reloaded with problems (kept the last good copy of those files):\n${r.problems.map(p => `• ${p}`).join('\n')}`
+      : `✅ Reloaded: ${data.faqs.length} FAQs, ${(data.schedule.events || []).length} events.`;
+  }
+  if (cmd === 'status') {
+    const h = ((Date.now() - started) / 3600000).toFixed(1);
+    return `✅ Running for ${h} h. ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.`;
+  }
+  return null;
+}
+
+let retries = 0;
 async function startBot() {
-  const { state, saveCreds } = await useMultiFileAuthState("./auth_info");
+  const { state, saveCreds } = await useMultiFileAuthState('./auth_info');
   const { version } = await fetchLatestBaileysVersion();
-
-  const sock = makeWASocket({
-    version,
-    auth: state,
-    logger,
-    browser: ["Termux", "Chrome", "1.0.0"],
-  });
+  const sock = makeWASocket({ version, auth: state, logger, browser: ['Ubuntu', 'Chrome', '1.0.0'], markOnlineOnConnect: false });
 
   if (!sock.authState.creds.registered) {
-    const rawNumber = await askQuestion(
-      "Enter WhatsApp number (country code + number, no + or spaces, e.g. 2348012345678): "
-    );
-    const phoneNumber = rawNumber.replace(/\D/g, "");
+    const number = (process.env.PAIR_NUMBER || await ask('WhatsApp number to link (country code + number, e.g. 234801...): ')).replace(/\D/g, '');
     setTimeout(async () => {
       try {
-        const code = await sock.requestPairingCode(phoneNumber);
-        console.log("Pairing code:", code);
-        console.log(
-          "In WhatsApp: Linked Devices -> Link with phone number -> enter the code above."
-        );
-      } catch (err) {
-        console.error("Failed to request pairing code:", err);
-      }
+        console.log('Pairing code:', await sock.requestPairingCode(number));
+        console.log('On that phone: WhatsApp → Linked devices → Link a device → Link with phone number instead → enter the code.');
+      } catch (e) { console.error('Could not get a pairing code:', e.message); }
     }, 2000);
   }
 
-  sock.ev.on("creds.update", saveCreds);
-
-  sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
-    if (connection === "open") {
-      console.log("Bot connected and listening for FAQs...");
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+    if (connection === 'open') { retries = 0; console.log(`[${new Date().toISOString()}] Connected and listening.`); }
+    if (connection !== 'close') return;
+    const code = lastDisconnect?.error?.output?.statusCode;
+    if (code === DisconnectReason.loggedOut) {
+      console.error('Logged out from the phone. Delete the auth_info folder and pair again.');
+      process.exit(1);
     }
-
-    if (connection === "close") {
-      const code =
-        lastDisconnect?.error instanceof Boom
-          ? lastDisconnect.error.output?.statusCode
-          : undefined;
-      const shouldReconnect = code !== DisconnectReason.loggedOut;
-      console.log("Disconnected. Code:", code, "Reconnecting:", shouldReconnect);
-      if (shouldReconnect) startBot();
-    }
+    const wait = code === DisconnectReason.restartRequired ? 0 : Math.min(60000, 2000 * 2 ** retries++);
+    console.log(`Disconnected (code ${code}). Reconnecting in ${wait / 1000}s.`);
+    setTimeout(() => startBot().catch(e => console.error('Reconnect failed:', e.message)), wait);
   });
 
-  sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify") return;
-
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return;
     for (const msg of messages) {
-      if (!msg.key?.remoteJid) continue;
-      if (msg.key.fromMe) continue;
+      try {
+        const chat = msg.key?.remoteJid;
+        if (!chat || isJidStatusBroadcast(chat) || isJidBroadcast(chat)) continue;
+        if (guard.tooOld(msg.messageTimestamp)) continue;
+        const text = textOf(msg).trim();
+        const prefixed = text.toLowerCase().startsWith(PREFIX.toLowerCase());
+        if (!prefixed && (msg.key.fromMe || isJidGroup(chat))) continue;   // groups and own phone: only ".bot ..."
+        const query = prefixed ? text.slice(PREFIX.length).trim() : text;
 
-      const text = extractText(msg);
-      const result = findFaqAnswer(faqs, text);
-      if (!result) continue;
+        // Admin commands: from the bot's own phone, or from a number in ADMIN_NUMBERS, in a private chat.
+        const isAdmin = msg.key.fromMe || (ADMINS.size && ADMINS.has(senderNumber(msg) || ''));
+        if (isAdmin && !isJidGroup(chat)) {
+          const out = adminCommand(query);
+          if (out) { await sock.sendMessage(chat, { text: out }, { quoted: msg }); continue; }
+        }
+        if (msg.key.fromMe) continue;            // never answer the bot's own messages
 
-      const linksBlock = result.links.length
-        ? "\n\nLinks:\n" +
-          result.links.map((item) => `- ${item.label}: ${item.url}`).join("\n")
-        : "";
-
-      const formattedReply = `${result.answer}${linksBlock}\n\n${FOOTER_TAG}`;
-
-      await sock.sendMessage(
-        msg.key.remoteJid,
-        { text: formattedReply },
-        { quoted: msg }
-      );
+        const answer = reply(text, { ...data, prefix: PREFIX, isGroup: !!isJidGroup(chat), dmWithoutPrefix: DM_WITHOUT_PREFIX, timeZone: TZ });
+        if (!answer || !guard.allow(chat, normalise(query))) continue;
+        await sock.sendMessage(chat, { text: FOOTER ? `${answer}\n\n${FOOTER}` : answer }, { quoted: msg });
+      } catch (e) {
+        console.error(`[${new Date().toISOString()}] Could not answer a message:`, e.message);
+      }
     }
   });
 }
 
-startBot();
-
+process.on('unhandledRejection', e => console.error('Unhandled error:', e?.message || e));
+startBot().catch(e => { console.error('Could not start:', e.message); process.exit(1); });
