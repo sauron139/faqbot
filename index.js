@@ -17,7 +17,7 @@ if (fs.existsSync('.env')) {
   }
 }
 const PREFIX = process.env.BOT_PREFIX || '.bot';
-const FOOTER = process.env.BOT_FOOTER ?? '_Physics 100L FAQ bot · type .bot help_';
+const FOOTER = process.env.BOT_FOOTER ?? '_The Department of Physics · FAQ bot · type .bot help_';
 const DATA_DIR = process.env.DATA_DIR || './data';
 const TZ = process.env.BOT_TIMEZONE || 'Africa/Lagos';
 const DM_WITHOUT_PREFIX = process.env.DM_WITHOUT_PREFIX !== 'false';
