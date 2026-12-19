@@ -4,6 +4,7 @@ import readline from 'node:readline';
 import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, isJidBroadcast, isJidGroup,
   isJidStatusBroadcast, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import pino from 'pino';
+import { makeAi } from './src/ai.js';
 import { reply } from './src/commands.js';
 import { loadData } from './src/data.js';
 import { makeGuard } from './src/guard.js';
@@ -25,10 +26,12 @@ const ADMINS = new Set((process.env.ADMIN_NUMBERS || '').split(',').map(n => n.r
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const started = Date.now();
 const guard = makeGuard();
+const ai = makeAi({ timeZone: TZ });
 
 let { data, problems } = loadData(DATA_DIR);
 if (problems.length) console.warn('Data problems:\n  ' + problems.join('\n  '));
 console.log(`Loaded ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.`);
+console.log(ai ? `AI answers on (${ai.model}).` : 'AI answers off (no ANTHROPIC_API_KEY).');
 
 function ask(q) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -58,7 +61,9 @@ function adminCommand(query) {
   }
   if (cmd === 'status') {
     const h = ((Date.now() - started) / 3600000).toFixed(1);
-    return `✅ Running for ${h} h. ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.`;
+    const a = ai ? ai.stats() : null;
+    return `✅ Running for ${h} h. ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.\n` +
+      (a ? `🤖 AI on (${ai.model}): ${a.questions} questions today, limit ${a.dailyLimit} per person.` : '🤖 AI off (no API key).');
   }
   return null;
 }
@@ -113,8 +118,15 @@ async function startBot() {
         }
         if (msg.key.fromMe) continue;            // never answer the bot's own messages
 
-        const answer = reply(text, { ...data, prefix: PREFIX, isGroup: !!isJidGroup(chat), dmWithoutPrefix: DM_WITHOUT_PREFIX, timeZone: TZ });
+        const isGroup = !!isJidGroup(chat);
+        let answer = reply(text, { ...data, prefix: PREFIX, isGroup, dmWithoutPrefix: DM_WITHOUT_PREFIX, timeZone: TZ, ai: !!ai });
         if (!answer || !guard.allow(chat, normalise(query))) continue;
+        if (typeof answer === 'object') {                     // a question for the AI
+          await sock.sendPresenceUpdate('composing', chat).catch(() => {});
+          answer = await ai.ask(answer.ai, { data, chat, sender: msg.key.participant || chat, keepHistory: !isGroup,
+            unlimited: !!isAdmin });
+          await sock.sendPresenceUpdate('paused', chat).catch(() => {});
+        }
         await sock.sendMessage(chat, { text: FOOTER ? `${answer}\n\n${FOOTER}` : answer }, { quoted: msg });
       } catch (e) {
         console.error(`[${new Date().toISOString()}] Could not answer a message:`, e.stack || e.message);

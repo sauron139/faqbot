@@ -22,7 +22,7 @@ function helpText(prefix, faqs) {
     topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : ''].filter(Boolean).join('\n');
 }
 
-function guideText(prefix) {
+function guideText(prefix, ai) {
   return [`📖 *How to use this bot*`,
     ``,
     `I'm an automatic helper for the class. I answer questions about the timetable, exams, deadlines and class materials.`,
@@ -46,6 +46,14 @@ function guideText(prefix) {
     `• Course codes work with or without spaces and CM: phy101, PHY 101, PHY-CM101.`,
     `• I reply to the same question once a minute in a group, so scroll up if someone just asked it.`,
     ``,
+    ...(ai ? [`*Ask anything*`,
+      `You can also ask in your own words, or ask for study help:`,
+      `• *${prefix} how many days between the PHY103 and PHY101 exams?*`,
+      `• *${prefix} explain terminal velocity simply*`,
+      `• *${prefix} ask* followed by any question sends it straight to the AI.`,
+      `In a private chat, follow-up questions work too.`,
+      `AI answers can be wrong, so check anything important. Those questions are processed by Anthropic, the AI company, so don't include personal details. Limit: a few AI questions per person each day.`,
+      ``] : []),
     `*Good to know*`,
     `• I only know what the course rep has added. If I don't know something, ask the course rep.`,
     `• Always confirm exam sessions and venues on the official timetable.`,
@@ -66,7 +74,7 @@ function withLinks(faq) {
  */
 export function reply(text, ctx) {
   const { faqs = [], schedule = {}, prefix = '.bot', isGroup = true, dmWithoutPrefix = true, now = new Date(),
-    timeZone = 'Africa/Lagos' } = ctx;
+    timeZone = 'Africa/Lagos', ai = false } = ctx;
   const query = parsePrefixed(text, prefix, !isGroup && dmWithoutPrefix);
   if (query === null) return null;
   const w = words(query);
@@ -74,10 +82,13 @@ export function reply(text, ctx) {
   const { date: today } = localToday(now, timeZone);
   const course = (w.join(' ').match(COURSE_RE) || [null])[0];
 
-  if (has('guide', 'tutorial', 'explain', 'instructions') || /\bhow (do|does|to) (you|i|this|it|the bot)\b|\bhow (it|this|you) works?\b|\bwhat can you do\b/.test(w.join(' '))) {
-    return guideText(prefix);
+  if (has('guide', 'tutorial', 'instructions') || /\bhow (do|does|to) (you|i|this|it|the bot)\b|\bhow (it|this|you) works?\b|\bwhat can you do\b/.test(w.join(' '))) {
+    return guideText(prefix, ai);
   }
-  if (!w.length || has('help', 'menu', 'hi', 'hello', 'start', 'commands')) return helpText(prefix, faqs);
+  if (!w.length || (w.length <= 2 && has('help', 'menu', 'hi', 'hello', 'start', 'commands'))) return helpText(prefix, faqs);
+  // With AI on: ".bot ask ..." and longer questions in people's own words go to the AI (it has the same data).
+  if (ai && w[0] === 'ask' && w.length > 1) return { ai: query.replace(/^\s*ask\b[\s:,-]*/i, '') };
+  if (ai && w.length > 5) return { ai: query };
 
   // exams
   if (has('exam')) {
@@ -117,6 +128,7 @@ export function reply(text, ctx) {
 
   const hit = bestFaq(faqs, query);
   if (hit) return withLinks(hit.faq);
+  if (ai) return { ai: query };
   const fallback = faqs.find(f => f.id === 'fallback');
   const base = fallback ? fallback.answer : "Sorry, I don't know that one yet. Please ask the course rep.";
   return `${base}\n\nType *${prefix} help* to see what I can answer.`;

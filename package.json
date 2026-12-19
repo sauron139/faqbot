@@ -11,6 +11,7 @@
   "keywords": [],
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@hapi/boom": "^10.0.1",
     "@whiskeysockets/baileys": "^7.2.4",
     "pino": "^10.4.0",

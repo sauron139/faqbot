@@ -20,6 +20,22 @@ Typos and chat spelling are understood ("wen is d phy-cm 103 exm"). Words match 
 "syllabus", and the best-matching answer wins. To avoid spam, a chat gets at most one reply every 4 seconds and
 the same question once a minute, and messages that arrived while the bot was offline are skipped.
 
+### AI answers (optional)
+With an Anthropic API key in `.env` (`ANTHROPIC_API_KEY`), questions the commands can't answer go to Claude
+(default `claude-opus-5-5`): questions in people's own words ("how many days between my PHY103 and PHY101
+exams?") and study help ("explain terminal velocity simply"). `.bot ask ...` always goes to the AI. Short commands
+like `.bot exams` stay instant and free.
+
+- Class facts come only from `data/`: the timetable, events and FAQs are sent with every question, in a cached
+  system prompt. The AI is told never to invent dates or venues and to point to the course rep when unsure.
+- Only the message text is sent: no names or phone numbers.
+- Private chats keep a short follow-up history (append-only, 30 minutes); groups don't.
+- `AI_DAILY_LIMIT` questions per person per day (default 15); admins unlimited. Set a spending limit in the
+  Anthropic Console as well.
+- Refusals use server-side fallbacks (`fallbacks: "default"`). `.bot status` shows today's AI count, and the
+  log shows token usage per question (no message text).
+- Without a key the bot works exactly as before.
+
 **Admin** (private chat, from the bot's own phone or a number in `ADMIN_NUMBERS`):
 `.bot reload` reloads the data files without a restart and reports mistakes; `.bot status`.
 
