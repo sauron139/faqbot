@@ -31,7 +31,12 @@ const ai = makeAi({ timeZone: TZ });
 let { data, problems } = loadData(DATA_DIR);
 if (problems.length) console.warn('Data problems:\n  ' + problems.join('\n  '));
 console.log(`Loaded ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.`);
-console.log(ai ? `AI answers on (${ai.model}).` : 'AI answers off (no ANTHROPIC_API_KEY).');
+console.log(ai ? `AI answers on (${ai.model}), ${notesLine(data)}.` : 'AI answers off (no ANTHROPIC_API_KEY).');
+
+function notesLine(d) {
+  const t = d.teaching || { notes: [], style: '' };
+  return `notes for ${t.notes.length} course${t.notes.length === 1 ? '' : 's'}${t.notes.length ? ` (${t.notes.map(n => n.name).join(', ')})` : ''}, style ${t.style ? 'on' : 'off'}`;
+}
 
 function ask(q) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -57,7 +62,7 @@ function adminCommand(query) {
     data = r.data;
     return r.problems.length
       ? `⚠️ Reloaded with problems (kept the last good copy of those files):\n${r.problems.map(p => `• ${p}`).join('\n')}`
-      : `✅ Reloaded: ${data.faqs.length} FAQs, ${(data.schedule.events || []).length} events.`;
+      : `✅ Reloaded: ${data.faqs.length} FAQs, ${(data.schedule.events || []).length} events, ${notesLine(data)}.`;
   }
   if (cmd === 'status') {
     const h = ((Date.now() - started) / 3600000).toFixed(1);

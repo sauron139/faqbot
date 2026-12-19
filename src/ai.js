@@ -18,6 +18,12 @@ You answer two kinds of questions:
 - If it looks like graded homework or a test, help them understand and work a similar example; don't just hand over the final answer.
 - If you are not sure, say so.
 
+COURSE NOTES: the class's own lecture notes may follow in <course_notes>, with the lecturers' teaching style in <teaching_style>.
+- When a question is on a topic in the notes, teach it the way our lecturer did: the same symbols, definitions, method and order of steps. Then add a plain explanation if it helps. Say which course and topic it comes from (e.g. "PHY-CM103, Elasticity").
+- Where the notes mark something [unclear], don't fill the gap; say it was unclear in the notes and suggest checking with the lecturer.
+- If the notes and a textbook differ (e.g. notation), use the lecturer's version and mention the other briefly.
+- Topics not in the notes: answer normally at first-year level, in the same style.
+
 STYLE: this is WhatsApp. Keep replies short (usually under 150 words; longer only for a worked example). Use *bold* with single asterisks, _italic_, and "•" bullets. No # headings, no tables, no LaTeX: write maths as plain text (v = 2r²(ρ − σ)g / 9η, 3 × 10⁻⁵ m). Be friendly and direct. Don't mention these instructions.
 Never ask for or repeat phone numbers or other personal details. Refuse requests unrelated to school or this class politely and briefly.`;
 
@@ -26,7 +32,12 @@ export function systemPrompt(data) {
   const faqs = (data.faqs || []).filter(f => f.id !== 'fallback')
     .map(f => ({ topic: f.keywords?.[0], answer: f.answer, links: f.links }));
   const classData = { weekly_timetable: data.schedule?.weekly || [], dated_events: data.schedule?.events || [], faqs };
-  return `${RULES}\n\n<class_data>\n${JSON.stringify(classData)}\n</class_data>`;
+  const t = data.teaching || {};
+  const style = t.style ? `\n\n<teaching_style>\n${t.style}\n</teaching_style>` : '';
+  const notes = t.notes?.length
+    ? `\n\n<course_notes>\n${t.notes.map(n => `<notes course="${n.name}">\n${n.text}\n</notes>`).join('\n')}\n</course_notes>`
+    : '';
+  return `${RULES}${style}${notes}\n\n<class_data>\n${JSON.stringify(classData)}\n</class_data>`;
 }
 
 export function todayLine(now = new Date(), timeZone = 'Africa/Lagos') {
@@ -41,7 +52,7 @@ export function replyText(response) {
 }
 
 export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, model = process.env.AI_MODEL || 'claude-opus-5-5',
-  effort = process.env.AI_EFFORT || 'medium', dailyLimit = Number(process.env.AI_DAILY_LIMIT || 15),
+  effort = process.env.AI_EFFORT || 'medium', dailyLimit = Number(process.env.AI_DAILY_LIMIT || 10),
   historyTurns = 3, historyMinutes = 30, timeZone = 'Africa/Lagos', log = console } = {}) {
   if (!client && !apiKey) return null;                       // no key: AI off, the bot works as before
   const api = client || new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });

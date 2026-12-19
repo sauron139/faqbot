@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node index.js",
     "test": "node --test test/",
+    "sync-notes": "scripts/sync-notes.sh",
     "check": "node -e \"import('./src/data.js').then(m=>{const r=m.loadData(process.argv[1]||'./data');console.log(r.problems.length?r.problems.join('\\n'):'data OK');process.exit(r.problems.length?1:0)})\""
   },
   "keywords": [],

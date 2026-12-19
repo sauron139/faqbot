@@ -30,11 +30,22 @@ like `.bot exams` stay instant and free.
   system prompt. The AI is told never to invent dates or venues and to point to the course rep when unsure.
 - Only the message text is sent: no names or phone numbers.
 - Private chats keep a short follow-up history (append-only, 30 minutes); groups don't.
-- `AI_DAILY_LIMIT` questions per person per day (default 15); admins unlimited. Set a spending limit in the
+- `AI_DAILY_LIMIT` questions per person per day (default 10); admins unlimited. Set a spending limit in the
   Anthropic Console as well.
 - Refusals use server-side fallbacks (`fallbacks: "default"`). `.bot status` shows today's AI count, and the
   log shows token usage per question (no message text).
 - Without a key the bot works exactly as before.
+
+### Course notes and teaching style (optional)
+The AI teaches the way your lecturers do when it has their material:
+- `data/style.md`: how working should be laid out (formula first, then substitution, one step per line, units and
+  sign), how to explain, lecturer names. Plain text, any length.
+- `data/notes/<COURSE>.md`: the class's notes for each course. Every `.md` file there is sent with each AI question
+  (cached), so keep them to typed notes, not whole textbooks. `npm run check` warns past about 400 KB.
+
+`scripts/sync-notes.sh` builds `data/notes/` from course folders laid out as `<COURSE>/<NN-Topic>/notes.md`
+(`NOTES_SOURCE` in `.env`, default the folder above this repo). `scripts/sync-notes.sh --upload` also copies the
+notes and `style.md` to `BOT_SERVER` and restarts the bot. Notes and style stay in `data/`, which is never committed.
 
 **Admin** (private chat, from the bot's own phone or a number in `ADMIN_NUMBERS`):
 `.bot reload` reloads the data files without a restart and reports mistakes; `.bot status`.

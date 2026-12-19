@@ -87,3 +87,23 @@ test('refusals, empty replies and errors give a friendly message', async () => {
   assert.match(await fail.ask('x', { data, chat: 'c', sender: 'p' }), /try again later/);
   assert.equal(replyText({ content: [{ type: 'fallback' }, { type: 'text', text: 'A' }, { type: 'text', text: 'B' }] }), 'AB');
 });
+
+test('course notes and teaching style go into the cached prompt', async () => {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { loadTeaching } = await import('../src/data.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-'));
+  fs.mkdirSync(path.join(dir, 'notes'));
+  fs.writeFileSync(path.join(dir, 'style.md'), 'Formula first, then substitute.');
+  fs.writeFileSync(path.join(dir, 'notes', 'PHY-CM103.md'), '# PHY-CM103\nYoung modulus E = stress / strain');
+  fs.writeFileSync(path.join(dir, 'notes', 'skip.txt'), 'not markdown');
+  const teaching = loadTeaching(dir);
+  assert.deepEqual(teaching.notes.map(n => n.name), ['PHY-CM103']);
+  const p = systemPrompt({ schedule: {}, faqs: [], teaching });
+  assert.match(p, /<teaching_style>\nFormula first/);
+  assert.match(p, /<notes course="PHY-CM103">[\s\S]*Young modulus/);
+  assert.doesNotMatch(systemPrompt({ schedule: {}, faqs: [] }), /<course_notes>\n/);   // no notes: no empty section
+  const none = loadTeaching(path.join(dir, 'missing'));
+  assert.deepEqual([none.style, none.notes], ['', []]);
+  fs.rmSync(dir, { recursive: true });
+});
