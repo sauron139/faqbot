@@ -4,7 +4,9 @@ services:
   bot:
     build: .
     restart: unless-stopped
-    env_file: { path: .env, required: false }
+    env_file:
+      - path: .env
+        required: false
     environment:
       TZ: Africa/Lagos
     volumes:
