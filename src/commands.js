@@ -14,12 +14,44 @@ export function parsePrefixed(text, prefix, allowBare) {
 
 function helpText(prefix, faqs) {
   const topics = faqs.filter(f => f.id !== 'fallback' && f.keywords?.length).map(f => f.keywords[0]);
-  return [`👋 Ask me with *${prefix}* in front, for example:`,
+  return [`👋 Ask me with *${prefix}* in front. New here? Type *${prefix} guide*.`,
     `• *${prefix} timetable* (today), *${prefix} tomorrow*, *${prefix} monday*`,
     `• *${prefix} exams*, *${prefix} phy103 exam*`,
     `• *${prefix} next* (tests, deadlines and exams coming up)`,
     `• *${prefix} phy101* (when and where a course holds)`,
     topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : ''].filter(Boolean).join('\n');
+}
+
+function guideText(prefix) {
+  return [`📖 *How to use this bot*`,
+    ``,
+    `I'm an automatic helper for the class. I answer questions about the timetable, exams, deadlines and class materials.`,
+    ``,
+    `*1. In the class group*, start your message with *${prefix}* so I know it's for me. Everything else I ignore.`,
+    `*2. In a private chat* with me, just type your question; *${prefix}* is optional there.`,
+    ``,
+    `*Try these:*`,
+    `• *${prefix} timetable*: today's classes`,
+    `• *${prefix} tomorrow*, *${prefix} friday*: another day`,
+    `• *${prefix} exams*: all exam dates`,
+    `• *${prefix} phy103 exam*: one course's exam`,
+    `• *${prefix} next*: tests, deadlines and exams coming up`,
+    `• *${prefix} mth101*: when and where a course holds`,
+    `• *${prefix} notes*: the class Drive folder`,
+    `• *${prefix} cbt*: practise past questions`,
+    ``,
+    `*Tips*`,
+    `• Short questions work best: "${prefix} chm101 exam" rather than a long sentence.`,
+    `• Spelling slips and chat spelling are fine ("${prefix} wen is d phy 101 exm").`,
+    `• Course codes work with or without spaces and CM: phy101, PHY 101, PHY-CM101.`,
+    `• I reply to the same question once a minute in a group, so scroll up if someone just asked it.`,
+    ``,
+    `*Good to know*`,
+    `• I only know what the course rep has added. If I don't know something, ask the course rep.`,
+    `• Always confirm exam sessions and venues on the official timetable.`,
+    `• I don't save your messages.`,
+    ``,
+    `Type *${prefix} help* for the short list.`].join('\n');
 }
 
 function withLinks(faq) {
@@ -42,6 +74,9 @@ export function reply(text, ctx) {
   const { date: today } = localToday(now, timeZone);
   const course = (w.join(' ').match(COURSE_RE) || [null])[0];
 
+  if (has('guide', 'tutorial', 'explain', 'instructions') || /\bhow (do|does|to) (you|i|this|it|the bot)\b|\bhow (it|this|you) works?\b|\bwhat can you do\b/.test(w.join(' '))) {
+    return guideText(prefix);
+  }
   if (!w.length || has('help', 'menu', 'hi', 'hello', 'start', 'commands')) return helpText(prefix, faqs);
 
   // exams

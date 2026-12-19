@@ -89,3 +89,10 @@ test('commands forgive typos, and "next" looks further ahead when the next 3 wee
   assert.match(reply('.bot timetabel', ctx('2030-01-06T10:00:00Z')), /Sun 6 Jan/);
   assert.match(reply('.bot next', ctx('2029-12-01T10:00:00Z')), /After that:[\s\S]*Assignment 1/);
 });
+
+test('guide explains how to use the bot', () => {
+  for (const q of ['.bot guide', '.bot how does this work', '.bot how do i use you', '.bot what can you do', '.bot gide']) {
+    assert.match(reply(q, ctx('2030-01-10T10:00:00Z')), /How to use this bot/, q);
+  }
+  assert.match(reply('.bot help', ctx('2030-01-10T10:00:00Z')), /\.bot guide/);
+});
