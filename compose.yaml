@@ -1,0 +1,14 @@
+# First time (link the number):  docker compose run --rm -it bot
+# Then keep it running:          docker compose up -d     ·  logs: docker compose logs -f bot
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: { path: .env, required: false }
+    environment:
+      TZ: Africa/Lagos
+    volumes:
+      - ./auth_info:/app/auth_info
+      - ./data:/app/data:ro
+    mem_limit: 300m
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }

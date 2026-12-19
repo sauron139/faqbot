@@ -39,7 +39,16 @@ Use a separate SIM for the bot, not your personal number: WhatsApp can ban numbe
 
 `data/` and `auth_info/` are not committed. `auth_info/` is the login: anyone with it can use that WhatsApp account.
 
-### Keep it running on a server (Ubuntu)
+### Keep it running on a server with Docker
+```bash
+mkdir -p auth_info && sudo chown 1000:1000 auth_info   # the container runs as user 1000
+docker compose run --rm -it bot      # first time: enter the number, type the code on the phone, then Ctrl+C
+docker compose up -d                 # runs for good, restarts after a reboot
+docker compose logs -f bot
+```
+After editing `data/`, send `.bot reload` from the bot's phone.
+
+### Or with PM2 (no Docker)
 ```bash
 sudo npm install -g pm2
 pm2 start index.js --name faqbot
