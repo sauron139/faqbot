@@ -73,11 +73,26 @@ test('daily limit per person; admins unlimited; resets the next day', async () =
   const client = fakeClient();
   const ai = makeAi({ client, log: quiet, dailyLimit: 2 });
   const t = new Date('2030-01-10T10:00:00Z');
-  for (let i = 0; i < 2; i++) assert.equal(await ai.ask('q', { data, chat: 'c', sender: 'p', now: t }), 'Answer.');
-  assert.match(await ai.ask('q', { data, chat: 'c', sender: 'p', now: t }), /used your 2 AI questions/);
-  assert.equal(await ai.ask('q', { data, chat: 'c', sender: 'admin', unlimited: true, now: t }), 'Answer.');
-  assert.equal(await ai.ask('q', { data, chat: 'c', sender: 'p', now: new Date('2030-01-11T10:00:00Z') }), 'Answer.');
-  assert.equal(client.calls.length, 4);
+  const q = 'explain terminal velocity simply please';
+  for (let i = 0; i < 2; i++) assert.equal(await ai.ask(q, { data, chat: 'c', sender: 'p', now: t }), 'Answer.');
+  assert.match(await ai.ask(q, { data, chat: 'c', sender: 'p', now: t }), /used your 2 AI questions.*in about 13 hours/);
+  // short messages (small talk, one-word quiz answers) don't use up the questions, but have their own cap (3 × limit)
+  for (let i = 0; i < 6; i++) assert.equal(await ai.ask('thanks', { data, chat: 'c', sender: 'p', now: t }), 'Answer.');
+  assert.match(await ai.ask('ok', { data, chat: 'c', sender: 'p', now: t }), /used your 2 AI questions/);
+  assert.equal(await ai.ask(q, { data, chat: 'c', sender: 'admin', unlimited: true, now: t }), 'Answer.');
+  assert.equal(await ai.ask(q, { data, chat: 'c', sender: 'p', now: new Date('2030-01-11T10:00:00Z') }), 'Answer.');
+  assert.equal(client.calls.length, 10);
+});
+
+test('in a group, each person keeps their own conversation', async () => {
+  const client = fakeClient();
+  const ai = makeAi({ client, log: quiet });
+  const t = new Date('2030-01-10T10:00:00Z');
+  await ai.ask('quiz me one at a time', { data, chat: 'g', sender: 'p1', keepHistory: true, now: t });
+  await ai.ask('my answer is MLT-2', { data, chat: 'g', sender: 'p1', keepHistory: true, now: t });
+  await ai.ask('explain stress', { data, chat: 'g', sender: 'p2', keepHistory: true, now: t });
+  assert.equal(client.calls[1].messages.length, 3);    // p1's follow-up carries p1's first turn
+  assert.equal(client.calls[2].messages.length, 1);    // p2 starts fresh
 });
 
 test('refusals, empty replies and errors give a friendly message', async () => {

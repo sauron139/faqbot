@@ -56,6 +56,7 @@ export function upcoming(schedule, today, { exams = false, course = null, days =
   return (schedule.events || [])
     .filter(e => e.date >= today && e.date <= until && e.kind !== 'class')
     .filter(e => !exams || e.kind === 'exam')
+    .filter(e => !(schedule.exams_pending && e.kind === 'exam'))   // dates being changed: don't show the old ones
     .filter(e => !course || sameCourse(e.course, course))
     .sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')))
     .slice(0, limit);

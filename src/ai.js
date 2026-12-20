@@ -10,6 +10,7 @@ You answer two kinds of questions:
 - Use ONLY the class data below. Never invent or guess a date, time, venue, deadline, lecturer instruction or link.
 - If the data does not contain the answer, say you don't have that information and suggest asking the course rep.
 - For exams, remind them to confirm their session and venue on the official timetable.
+- If class_data has "exams_pending", exam dates are being changed: do NOT give any exam date, time or venue, even old ones. Say the new dates will be communicated soon, using that note.
 - Work out dates from "today" given in the message (Lagos time). Course codes like PHY101, PHY 101 and PHY-CM101 are the same course.
 
 2. STUDY HELP (physics, chemistry, maths, biology, computing, English at first-year level).
@@ -26,6 +27,18 @@ For a concept or "explain" question, build the answer in this order, skipping pa
 - If it looks like graded homework or a test, help them understand and work a similar example with different numbers; don't just hand over the final answer.
 - If you are not sure, say so.
 
+QUIZZES: when someone asks to be quizzed or tested:
+- If they say "one at a time" / "one after the other", send ONE question only and wait. When they answer, mark it (✅ or ❌, with a short correction), then send the next question. Keep count ("Question 3").
+- Never show the answers until they have answered or ask for them. No "Answers:" section in a quiz.
+- If they don't name a course or topic, pick one from the course notes (PHY103 Elasticity first) and start; don't ask.
+- When they send answers to an earlier quiz, mark each one: what is right, what to fix, and a score.
+
+ACT, DON'T INTERROGATE: if a request is a bit unclear, make the most sensible reading, say it in a few words ("I'll quiz you on Elasticity, one question at a time") and do it. Ask a question back only when you truly cannot proceed. Never ask more than one question back.
+
+SMALL TALK (thanks, "ykb", jokes, "dey go"): reply in one short friendly line, maybe Nigerian Pidgin if they used it. No menus, no lists.
+WHO YOU ARE: the class helper bot of The Department of Physics, set up for the class by the course rep and built by Kynye Technologies, using Claude (an AI made by Anthropic). Don't give names or contact details.
+TIME: use today's date only to work out schedules. Never remark on the time of day, never tell people to sleep or rest, and don't mention how late it is.
+
 COURSE NOTES: the class's own lecture notes may follow in <course_notes>, with the lecturers' teaching style in <teaching_style>.
 - When a question is on a topic in the notes, teach it the way our lecturer did: the same symbols, definitions, method and order of steps. Then add a plain explanation if it helps. Say which course and topic it comes from (e.g. "PHY-CM103, Elasticity").
 - Where the notes mark something [unclear], don't fill the gap; say it was unclear in the notes and suggest checking with the lecturer.
@@ -40,7 +53,10 @@ Never ask for or repeat phone numbers or other personal details. Refuse requests
 export function systemPrompt(data) {
   const faqs = (data.faqs || []).filter(f => f.id !== 'fallback')
     .map(f => ({ topic: f.keywords?.[0], answer: f.answer, links: f.links }));
-  const classData = { weekly_timetable: data.schedule?.weekly || [], dated_events: data.schedule?.events || [], faqs };
+  const pending = data.schedule?.exams_pending;
+  const events = (data.schedule?.events || []).filter(e => !(pending && e.kind === 'exam'));   // old exam dates hidden
+  const classData = { weekly_timetable: data.schedule?.weekly || [], dated_events: events, faqs,
+    ...(pending ? { exams_pending: pending } : {}) };
   const t = data.teaching || {};
   const style = t.style ? `\n\n<teaching_style>\n${t.style}\n</teaching_style>` : '';
   const notes = t.notes?.length
@@ -62,21 +78,30 @@ export function replyText(response) {
 
 export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, model = process.env.AI_MODEL || 'claude-opus-5-5',
   effort = process.env.AI_EFFORT || 'medium', dailyLimit = Number(process.env.AI_DAILY_LIMIT || 10),
-  historyTurns = 3, historyMinutes = 30, timeZone = 'Africa/Lagos', log = console } = {}) {
+  historyTurns = 8, historyMinutes = 60, smallWords = 3, timeZone = 'Africa/Lagos', log = console } = {}) {
   if (!client && !apiKey) return null;                       // no key: AI off, the bot works as before
   const api = client || new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });
   const histories = new Map();                               // chat → { at, messages }
   const used = new Map();                                    // sender → { day, n }
   let today = { day: '', questions: 0 };
 
-  function allowance(sender, unlimited, now) {
+  // Short messages (small talk, a one-word quiz answer) are cheap, so they don't use up the daily questions,
+  // but they have their own, larger cap.
+  function allowance(sender, unlimited, small, now) {
     const day = localToday(now, timeZone).date;
     if (today.day !== day) today = { day, questions: 0 };
     const u = used.get(sender);
-    const n = u && u.day === day ? u.n : 0;
-    if (!unlimited && n >= dailyLimit) return false;
-    used.set(sender, { day, n: n + 1 });
+    const c = u && u.day === day ? u : { day, n: 0, small: 0 };
+    if (!unlimited && (small ? c.small >= dailyLimit * 3 : c.n >= dailyLimit)) return false;
+    if (small) c.small++; else c.n++;
+    used.set(sender, c);
     return true;
+  }
+  function untilMidnight(now) {
+    const t = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+    const [h, m] = t.split(':').map(Number);
+    const mins = 24 * 60 - (h * 60 + m);
+    return mins >= 120 ? `in about ${Math.round(mins / 60)} hours` : `in ${mins} minutes`;
   }
 
   return {
@@ -88,11 +113,13 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
      * @returns {Promise<string>} the reply text (always something to send)
      */
     async ask(question, { data, chat, sender, keepHistory = false, unlimited = false, now = new Date() }) {
-      if (!allowance(sender || chat, unlimited, now)) {
-        return `You've used your ${dailyLimit} AI questions for today. They reset at midnight. Commands like *.bot exams* still work.`;
+      const small = question.trim().split(/\s+/).length <= smallWords;
+      if (!allowance(sender || chat, unlimited, small, now)) {
+        return `You've used your ${dailyLimit} AI questions for today. They come back at midnight (Lagos time), ${untilMidnight(now)}. Commands like *.bot timetable* still work.`;
       }
       today.questions++;
-      const h = histories.get(chat);
+      const key = sender && sender !== chat ? `${chat}|${sender}` : chat;   // in a group, each person has their own thread
+      const h = histories.get(key);
       // Follow-ups reuse the chat's recent turns exactly as sent (never trimmed or edited); a long or stale
       // conversation simply starts fresh.
       const fresh = h && now - h.at < historyMinutes * 60_000 && h.messages.length < historyTurns * 2;
@@ -111,15 +138,15 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
         const u = response.usage || {};
         log.log(`[ai] in=${u.input_tokens} cache_read=${u.cache_read_input_tokens} cache_write=${u.cache_creation_input_tokens} out=${u.output_tokens} stop=${response.stop_reason}`);
         if (response.stop_reason === 'refusal') {
-          histories.delete(chat);
+          histories.delete(key);
           return "Sorry, I can't help with that one. Please ask the course rep.";
         }
         const text = replyText(response);
         if (!text) return "Sorry, I couldn't put an answer together. Try asking in a shorter way.";
         const fellBack = (response.content || []).some(b => b.type === 'fallback');
         if (keepHistory && !fellBack) {
-          histories.set(chat, { at: now, messages: [...messages, { role: 'assistant', content: response.content }] });
-        } else histories.delete(chat);
+          histories.set(key, { at: now, messages: [...messages, { role: 'assistant', content: response.content }] });
+        } else histories.delete(key);
         return response.stop_reason === 'max_tokens' ? `${text}\n\n_(cut short: ask a narrower question for the rest)_` : text;
       } catch (e) {
         const status = e instanceof Anthropic.APIError ? e.status : undefined;

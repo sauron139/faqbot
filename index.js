@@ -128,7 +128,7 @@ async function startBot() {
         if (!answer || !guard.allow(chat, normalise(query))) continue;
         if (typeof answer === 'object') {                     // a question for the AI
           await sock.sendPresenceUpdate('composing', chat).catch(() => {});
-          answer = await ai.ask(answer.ai, { data, chat, sender: msg.key.participant || chat, keepHistory: !isGroup,
+          answer = await ai.ask(answer.ai, { data, chat, sender: msg.key.participant || chat, keepHistory: true,
             unlimited: !!isAdmin });
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
         }

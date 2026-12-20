@@ -82,15 +82,16 @@ export function reply(text, ctx) {
   const { date: today } = localToday(now, timeZone);
   const course = (w.join(' ').match(COURSE_RE) || [null])[0];
 
-  if (has('guide', 'tutorial', 'instructions') || /\bhow (do|does|to) (you|i|this|it|the bot)\b|\bhow (it|this|you) works?\b|\bwhat can you do\b/.test(w.join(' '))) {
+  if (has('guide', 'tutorial', 'instructions') || /\bhow (do|does|can) (i|we) use (you|this|it|the bot)\b|\bhow (do|does) (you|this|it|the bot) work\b|\bwhat can you do\b/.test(w.join(' '))) {
     return guideText(prefix, ai);
   }
   if (!w.length || (w.length <= 2 && has('help', 'menu', 'hi', 'hello', 'start', 'commands'))) return helpText(prefix, faqs);
   // With AI on: ".bot ask ..." and longer questions in people's own words go to the AI (it has the same data).
   if (ai && w[0] === 'ask' && w.length > 1) return { ai: query.replace(/^\s*ask\b[\s:,-]*/i, '') };
-  if (ai && w.length > 5) return { ai: query };
+  if (ai && w.length > 4) return { ai: query };
 
   // exams
+  if (has('exam') && schedule.exams_pending) return `📝 ${schedule.exams_pending}`;
   if (has('exam')) {
     const list = upcoming(schedule, today, { exams: true, course, limit: 12 });
     if (!list.length) return course ? `No ${course.toUpperCase()} exam date has been announced yet.` : 'No exam dates have been announced yet.';
