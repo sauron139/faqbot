@@ -148,8 +148,8 @@ async function startBot() {
         const asker = isGroup ? msg.key.participant : null;
         const tagged = [...new Set([...(answer.match(/@(\d{8,15})\b/g) || [])].map(t => `${t.slice(1)}@s.whatsapp.net`))];
         const head = asker && !answer.includes(`@${asker.split('@')[0]}`) ? `@${asker.split('@')[0]} ` : '';
-        const text = `${head}${answer}${FOOTER ? `\n\n${FOOTER}` : ''}`;
-        await sock.sendMessage(chat, { text, mentions: [...(asker ? [asker] : []), ...tagged] }, { quoted: msg });
+        const out = `${head}${answer}${FOOTER ? `\n\n${FOOTER}` : ''}`;
+        await sock.sendMessage(chat, { text: out, mentions: [...(asker ? [asker] : []), ...tagged] }, { quoted: msg });
       } catch (e) {
         console.error(`[${new Date().toISOString()}] Could not answer a message:`, e.stack || e.message);
       }
