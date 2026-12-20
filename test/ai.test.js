@@ -41,7 +41,7 @@ test('request: data in a cached system prompt; date in the message; fallbacks on
   assert.equal(req.fallbacks, 'default');
   assert.deepEqual(req.betas, ['server-side-fallback-2026-07-01']);
   assert.equal(req.thinking, undefined);
-  assert.deepEqual(req.system[0].cache_control, { type: 'ephemeral' });
+  assert.deepEqual(req.system[0].cache_control, { type: 'ephemeral', ttl: '1h' });
   assert.match(req.system[0].text, /PHY101/);
   assert.doesNotMatch(req.system[0].text, /2030-01-10T|Today is/);          // nothing that changes per request
   assert.match(req.messages[0].content, /^Today is Thu 10 Jan 2030 \(2030-01-10\), 11:00 Lagos time\./);
@@ -82,6 +82,18 @@ test('daily limit per person; admins unlimited; resets the next day', async () =
   assert.equal(await ai.ask(q, { data, chat: 'c', sender: 'admin', unlimited: true, now: t }), 'Answer.');
   assert.equal(await ai.ask(q, { data, chat: 'c', sender: 'p', now: new Date('2030-01-11T10:00:00Z') }), 'Answer.');
   assert.equal(client.calls.length, 10);
+});
+
+test('a daily total for the whole bot caps the cost; admins are not capped', async () => {
+  const client = fakeClient();
+  const ai = makeAi({ client, log: quiet, dailyLimit: 20, dailyTotal: 3 });
+  const t = new Date('2030-01-10T10:00:00Z');
+  const q = 'explain terminal velocity simply please';
+  for (const who of ['a', 'b', 'c']) assert.equal(await ai.ask(q, { data, chat: 'g', sender: who, now: t }), 'Answer.');
+  assert.match(await ai.ask(q, { data, chat: 'g', sender: 'd', now: t }), /class has used all of today's AI answers/);
+  assert.equal(await ai.ask(q, { data, chat: 'g', sender: 'rep', unlimited: true, now: t }), 'Answer.');
+  assert.equal(await ai.ask(q, { data, chat: 'g', sender: 'd', now: new Date('2030-01-11T10:00:00Z') }), 'Answer.');
+  assert.deepEqual(client.calls[0].system[0].cache_control, { type: 'ephemeral', ttl: '1h' });
 });
 
 test('in a group, each person keeps their own conversation', async () => {

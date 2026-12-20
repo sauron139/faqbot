@@ -86,7 +86,7 @@ export function replyText(response) {
 }
 
 export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, model = process.env.AI_MODEL || 'claude-opus-5-5',
-  effort = process.env.AI_EFFORT || 'medium', dailyLimit = Number(process.env.AI_DAILY_LIMIT || 10),
+  effort = process.env.AI_EFFORT || 'medium', dailyLimit = Number(process.env.AI_DAILY_LIMIT || 20), dailyTotal = Number(process.env.AI_DAILY_TOTAL || 150),
   historyTurns = 8, historyMinutes = 60, smallWords = 3, timeZone = 'Africa/Lagos', log = console } = {}) {
   if (!client && !apiKey) return null;                       // no key: AI off, the bot works as before
   const api = client || new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });
@@ -99,6 +99,7 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
   function allowance(sender, unlimited, small, now) {
     const day = localToday(now, timeZone).date;
     if (today.day !== day) today = { day, questions: 0 };
+    if (!unlimited && today.questions >= dailyTotal) return 'total';      // cost safeguard for the whole bot
     const u = used.get(sender);
     const c = u && u.day === day ? u : { day, n: 0, small: 0 };
     if (!unlimited && (small ? c.small >= dailyLimit * 3 : c.n >= dailyLimit)) return false;
@@ -115,7 +116,7 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
 
   return {
     model,
-    stats: () => ({ ...today, dailyLimit }),
+    stats: () => ({ ...today, dailyLimit, dailyTotal }),
     /**
      * @param {string} question  the message text (prefix removed)
      * @param {object} opts { data, chat, sender, keepHistory, unlimited, now }
@@ -123,7 +124,11 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
      */
     async ask(question, { data, chat, sender, keepHistory = false, unlimited = false, now = new Date() }) {
       const small = question.trim().split(/\s+/).length <= smallWords;
-      if (!allowance(sender || chat, unlimited, small, now)) {
+      const ok = allowance(sender || chat, unlimited, small, now);
+      if (ok === 'total') {
+        return `The class has used all of today's AI answers. They come back at midnight (Lagos time), ${untilMidnight(now)}. Commands like *.bot timetable*, *.bot exams* and *.bot news* still work.`;
+      }
+      if (!ok) {
         return `You've used your ${dailyLimit} AI questions for today. They come back at midnight (Lagos time), ${untilMidnight(now)}. Commands like *.bot timetable* still work.`;
       }
       today.questions++;
@@ -141,7 +146,7 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
           output_config: { effort },
-          system: [{ type: 'text', text: systemPrompt(data), cache_control: { type: 'ephemeral' } }],
+          system: [{ type: 'text', text: systemPrompt(data), cache_control: { type: 'ephemeral', ttl: '1h' } }],
           messages,
         });
         const u = response.usage || {};

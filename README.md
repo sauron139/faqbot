@@ -30,7 +30,7 @@ like `.bot exams` stay instant and free.
   system prompt. The AI is told never to invent dates or venues and to point to the course rep when unsure.
 - Only the message text is sent: no names or phone numbers.
 - Private chats keep a short follow-up history (append-only, 30 minutes); groups don't.
-- `AI_DAILY_LIMIT` questions per person per day (default 10); admins unlimited. Set a spending limit in the
+- `AI_DAILY_LIMIT` questions per person per day (default 20; messages of 3 words or fewer have their own cap of 3 × that); `AI_DAILY_TOTAL` AI answers for the whole bot per day (default 150, a cost safeguard); admins unlimited. The class data is cached for an hour, so questions spread through the day don't pay to reload it. Set a spending limit in the
   Anthropic Console as well.
 - Refusals use server-side fallbacks (`fallbacks: "default"`). `.bot status` shows today's AI count, and the
   log shows token usage per question (no message text).

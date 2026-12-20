@@ -71,7 +71,7 @@ function adminCommand(query) {
     const h = ((Date.now() - started) / 3600000).toFixed(1);
     const a = ai ? ai.stats() : null;
     return `✅ Running for ${h} h. ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.\n` +
-      (a ? `🤖 AI on (${ai.model}): ${a.questions} questions today, limit ${a.dailyLimit} per person.` : '🤖 AI off (no API key).');
+      (a ? `🤖 AI on (${ai.model}): ${a.questions} of ${a.dailyTotal} AI answers used today; limit ${a.dailyLimit} per person.` : '🤖 AI off (no API key).');
   }
   return null;
 }
