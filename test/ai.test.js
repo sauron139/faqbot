@@ -39,8 +39,8 @@ test('request: data in a cached system prompt; date in the message; fallbacks on
   const req = client.calls[0];
   assert.equal(req.model, 'claude-opus-5-5');
   assert.equal(req.fallbacks, 'default');
-  assert.deepEqual(req.betas, ['server-side-fallback-2026-07-01']);
-  assert.equal(req.thinking, undefined);
+  assert.deepEqual(req.betas, ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01']);
+  assert.deepEqual(req.thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } });
   assert.deepEqual(req.system[0].cache_control, { type: 'ephemeral', ttl: '1h' });
   assert.match(req.system[0].text, /PHY101/);
   assert.doesNotMatch(req.system[0].text, /2030-01-10T|Today is/);          // nothing that changes per request
@@ -150,4 +150,36 @@ test('students cannot update the bot from chat: only the course rep can', () => 
   const p = systemPrompt(data);
   assert.match(p, /Only the course rep can update what you know/);
   assert.match(p, /don't say "noted"/);
+});
+
+test('a follow-up after the class data changed starts fresh (old thinking is tied to the old prompt)', async () => {
+  const client = fakeClient();
+  const ai = makeAi({ client, log: quiet });
+  const t = new Date('2030-01-10T10:00:00Z');
+  const dm = { chat: 'dm', sender: 'dm', keepHistory: true, now: t };
+  await ai.ask('what is inertia', { ...dm, data });
+  await ai.ask('give an example', { ...dm, data });
+  assert.equal(client.calls[1].messages.length, 3);                       // same data: history replayed
+  const changed = { ...data, faqs: [...data.faqs, { q: 'new faq', a: 'new answer' }] };
+  await ai.ask('and another', { ...dm, data: changed });
+  assert.notEqual(client.calls[2].system[0].text, client.calls[1].system[0].text);
+  assert.equal(client.calls[2].messages.length, 1);                       // new prompt: fresh conversation
+});
+
+test('a 400 clears the chat history so the next message is not stuck', async () => {
+  let fail = false;
+  const client = fakeClient(() => {
+    if (fail) { const e = new Error('Invalid signature'); throw e; }
+    return { content: [{ type: 'text', text: 'Answer.' }], stop_reason: 'end_turn', usage: {} };
+  });
+  const ai = makeAi({ client, log: quiet });
+  const dm = { data, chat: 'dm', sender: 'dm', keepHistory: true, now: new Date('2030-01-10T10:00:00Z') };
+  await ai.ask('what is inertia', dm);
+  fail = true;
+  client.beta.messages.create = async (req) => { client.calls.push(req); const { default: A } = await import('@anthropic-ai/sdk');
+    throw new A.BadRequestError(400, { error: { message: 'Invalid signature' } }, 'Invalid signature', new Headers()); };
+  assert.match(await ai.ask('give an example', dm), /couldn't answer/);
+  client.beta.messages.create = async (req) => { client.calls.push(req); return { content: [{ type: 'text', text: 'Ok.' }], stop_reason: 'end_turn', usage: {} }; };
+  assert.equal(await ai.ask('hello again friend', dm), 'Ok.');
+  assert.equal(client.calls.at(-1).messages.length, 1);
 });

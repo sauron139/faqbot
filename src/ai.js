@@ -158,7 +158,10 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
       const h = histories.get(key);
       // Follow-ups reuse the chat's recent turns exactly as sent (never trimmed or edited); a long or stale
       // conversation simply starts fresh.
-      const fresh = h && now - h.at < historyMinutes * 60_000 && h.messages.length < historyTurns * 2;
+      // The model's earlier thinking is tied to the exact system prompt it was given, so a history made under an
+      // older prompt (the class data reloaded since) is not replayed: that chat starts fresh.
+      const system = systemPrompt(data);
+      const fresh = h && h.system === system && now - h.at < historyMinutes * 60_000 && h.messages.length < historyTurns * 2;
       const past = keepHistory && fresh ? h.messages : [];
       // Textbook sections for this question go in the message itself, not the cached system prompt.
       const found = data.library ? data.library.search(question) : [];
@@ -168,10 +171,12 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
         const response = await api.beta.messages.create({
           model,
           max_tokens: 6000,
-          betas: ['server-side-fallback-2026-07-01'],
+          betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
           fallbacks: 'default',
+          // Safety net: if an old thinking block no longer matches, drop it instead of failing the whole request.
+          thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
           output_config: { effort },
-          system: [{ type: 'text', text: systemPrompt(data), cache_control: { type: 'ephemeral', ttl: '1h' } }],
+          system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral', ttl: '1h' } }],
           messages,
         });
         const u = response.usage || {};
@@ -184,12 +189,13 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
         if (!text) return "Sorry, I couldn't put an answer together. Try asking in a shorter way.";
         const fellBack = (response.content || []).some(b => b.type === 'fallback');
         if (keepHistory && !fellBack) {
-          histories.set(key, { at: now, messages: [...messages, { role: 'assistant', content: response.content }] });
+          histories.set(key, { at: now, system, messages: [...messages, { role: 'assistant', content: response.content }] });
         } else histories.delete(key);
         return response.stop_reason === 'max_tokens' ? `${text}\n\n_(cut short: ask a narrower question for the rest)_` : text;
       } catch (e) {
         const status = e instanceof Anthropic.APIError ? e.status : undefined;
         log.error(`[ai] request failed${status ? ` (HTTP ${status})` : ''}: ${e.message}`);
+        if (status === 400) histories.delete(key);            // a rejected history must not keep this chat stuck
         if (e instanceof Anthropic.AuthenticationError) return 'The AI part of the bot is not set up correctly. Please tell the course rep.';
         if (e instanceof Anthropic.RateLimitError) return "I'm getting a lot of questions right now. Please try again in a minute.";
         return "Sorry, I couldn't answer that right now. Please try again later.";
