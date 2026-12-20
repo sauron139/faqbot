@@ -38,6 +38,7 @@ function guideText(prefix, ai) {
     `• *${prefix} phy103 exam*: one course's exam`,
     `• *${prefix} next*: tests, deadlines and exams coming up`,
     `• *${prefix} mth101*: when and where a course holds`,
+    `• *${prefix} outline phy101*: a course outline (PDF)`,
     `• *${prefix} notes*: the class Drive folder`,
     `• *${prefix} cbt*: practise past questions`,
     ``,
@@ -58,7 +59,7 @@ function guideText(prefix, ai) {
     `*Good to know*`,
     `• I only know what the course rep has added. If I don't know something, ask the course rep.`,
     `• Always confirm exam sessions and venues on the official timetable.`,
-    `• I don't save your messages.`,
+    `• I keep a list of the questions sent to me, without names or numbers, so the course rep can improve my answers. I never read other messages in the group.`,
     ``,
     `Type *${prefix} help* for the short list.`].join('\n');
 }
@@ -75,7 +76,7 @@ function withLinks(faq) {
  */
 export function reply(text, ctx) {
   const { faqs = [], schedule = {}, prefix = '.bot', isGroup = true, dmWithoutPrefix = true, now = new Date(),
-    timeZone = 'Africa/Lagos', ai = false, announcements = [] } = ctx;
+    timeZone = 'Africa/Lagos', ai = false, announcements = [], outlines = [] } = ctx;
   const query = parsePrefixed(text, prefix, !isGroup && dmWithoutPrefix);
   if (query === null) return null;
   const w = words(query);
@@ -87,11 +88,22 @@ export function reply(text, ctx) {
     return guideText(prefix, ai);
   }
   if (!w.length || (w.length <= 2 && has('help', 'menu', 'hi', 'hello', 'start', 'commands'))) return helpText(prefix, faqs);
+  // Course outlines: ".bot outline phy101" sends the PDF. Questions about a topic in the outline go to the AI.
+  if (has('outline', 'outlines', 'syllabus') && !has('explain', 'teach', 'why', 'how', 'what', 'mean', 'means')) {
+    const code = course ? course.replace(COURSE_RE, (m, a, cm, n) => `${a}${n}`).toUpperCase() : null;
+    const list = outlines.map(c => `• *${prefix} outline ${c.toLowerCase()}*`).join('\n');
+    if (!outlines.length) return 'I don\'t have the course outlines yet. Ask the course rep.';
+    if (!code) return `📄 *Course outlines*\nSend one of these and I'll send you the outline as a PDF:\n${list}`;
+    if (!outlines.includes(code)) return `I don't have the ${code} outline. I have:\n${list}`;
+    return { outline: code };
+  }
   // With AI on: ".bot ask ..." and longer questions in people's own words go to the AI (it has the same data).
   if (ai && w[0] === 'ask' && w.length > 1) return { ai: query.replace(/^\s*ask\b[\s:,-]*/i, '') };
   if (ai && w.length > 4) return { ai: query };
 
   if (w.length <= 3 && has('news', 'announcement', 'announcements', 'updates')) return newsText(announcements, prefix);
+  // assignments live in the AI's notes (what to do, submission status), so short questions about them go there too
+  if (ai && has('assignment', 'assignments', 'homework', 'detachables', 'detachable')) return { ai: query };
   // exams
   if (has('exam') && schedule.exams_pending) return `📝 ${schedule.exams_pending}`;
   if (has('exam')) {

@@ -41,6 +41,8 @@ The AI teaches the way your lecturers do when it has their material:
 - `data/style.md`: how working should be laid out (formula first, then substitution, one step per line, units and
   sign), how to explain, lecturer names. Plain text, any length.
 - `data/notes/<COURSE>.md`: the class's notes for each course. Every `.md` file there is sent with each AI question
+- `data/outlines/<CODE>.pdf` (+ `<CODE>.txt` for the caption): course outlines. `.bot outline phy101` sends the PDF; `.bot outline` lists them.
+- `live/questions-YYYY-MM.jsonl`: an anonymous log of the questions sent to the bot (only messages addressed to it; names, numbers, @-tags and emails removed). The course rep sends `questions` in a private chat to see the latest ones. The help text tells students about it.
   (cached), so keep them to typed notes, not whole textbooks. `npm run check` warns past about 400 KB.
 
 `scripts/sync-notes.sh` builds `data/notes/` from course folders laid out as `<COURSE>/<NN-Topic>/notes.md`

@@ -6,6 +6,7 @@ import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, isJidBroadca
 import pino from 'pino';
 import { makeAi } from './src/ai.js';
 import { announceCommand, loadAnnouncements, saveAnnouncements } from './src/announcements.js';
+import { logQuestion, questionsCommand } from './src/questionlog.js';
 import { reply } from './src/commands.js';
 import { loadData } from './src/data.js';
 import { makeGuard } from './src/guard.js';
@@ -22,6 +23,9 @@ const PREFIX = process.env.BOT_PREFIX || '.bot';
 const FOOTER = process.env.BOT_FOOTER ?? '_The Department of Physics · FAQ bot · type .bot help_';
 const DATA_DIR = process.env.DATA_DIR || './data';
 const LIVE_DIR = process.env.LIVE_DIR || './live';    // the only folder the bot writes to (announcements)
+const OUTLINE_DIR = `${DATA_DIR}/outlines`;            // <CODE>.pdf, with <CODE>.txt as the caption
+const outlineCodes = () => (fs.existsSync(OUTLINE_DIR) ? fs.readdirSync(OUTLINE_DIR) : [])
+  .filter(f => f.endsWith('.pdf')).map(f => f.slice(0, -4)).sort();
 const TZ = process.env.BOT_TIMEZONE || 'Africa/Lagos';
 const DM_WITHOUT_PREFIX = process.env.DM_WITHOUT_PREFIX !== 'false';
 const ADMINS = new Set((process.env.ADMIN_NUMBERS || '').split(',').map(n => n.replace(/\D/g, '')).filter(Boolean));
@@ -131,13 +135,26 @@ async function startBot() {
             await sock.sendMessage(chat, { text: ann.reply }, { quoted: msg });
             continue;
           }
+          const asked = questionsCommand(query, LIVE_DIR);
+          if (asked) { await sock.sendMessage(chat, { text: asked }, { quoted: msg }); continue; }
           const out = adminCommand(query);
           if (out) { await sock.sendMessage(chat, { text: out }, { quoted: msg }); continue; }
         }
         if (msg.key.fromMe) continue;            // never answer the bot's own messages
 
         const isGroup = !!isJidGroup(chat);
-        let answer = reply(text, { ...data, prefix: PREFIX, isGroup, dmWithoutPrefix: DM_WITHOUT_PREFIX, timeZone: TZ, ai: !!ai });
+        let answer = reply(text, { ...data, prefix: PREFIX, isGroup, dmWithoutPrefix: DM_WITHOUT_PREFIX, timeZone: TZ, ai: !!ai,
+          outlines: outlineCodes() });
+        if (answer && !isAdmin) logQuestion(LIVE_DIR, query, { where: isGroup ? 'group' : 'private' });
+        if (answer && answer.outline) {                       // send the course outline PDF
+          if (!guard.allow(chat, normalise(query))) continue;
+          const code = answer.outline, txt = `${OUTLINE_DIR}/${code}.txt`;
+          const topics = fs.existsSync(txt) ? fs.readFileSync(txt, 'utf8').trim() : '';
+          const caption = `📄 *${code} course outline*${topics ? `\n\n${topics.split('\n').slice(1).join('\n')}` : ''}`.slice(0, 3500);
+          await sock.sendMessage(chat, { document: fs.readFileSync(`${OUTLINE_DIR}/${code}.pdf`), mimetype: 'application/pdf',
+            fileName: `${code}-Course-Outline.pdf`, caption }, { quoted: msg });
+          continue;
+        }
         if (!answer || !guard.allow(chat, normalise(query))) continue;
         if (typeof answer === 'object') {                     // a question for the AI
           await sock.sendPresenceUpdate('composing', chat).catch(() => {});

@@ -45,6 +45,7 @@ export function announceCommand(raw, list, { now = new Date(), timeZone = 'Afric
       '   _announce Course registration deadline extended to Wed 23 Dec._',
       '• *announcements*: see them, numbered',
       '• *remove* <number>: delete one that is out of date',
+      '• *questions*: the last 20 questions students asked me (no names or numbers)',
       '• *reload*: re-read the data files · *status*: is the bot OK?'].join('\n') };
   }
   if (cmd === 'announcements') {
