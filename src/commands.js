@@ -74,6 +74,16 @@ function withLinks(faq) {
  * @param {string} text   the message
  * @param {object} ctx    { faqs, schedule, prefix, isGroup, dmWithoutPrefix, now, timeZone }
  */
+const GREET_CORE = new Set(['hi', 'hello', 'hey', 'hiya', 'helo', 'morning', 'afternoon', 'evening', 'night', 'happy', 'merry',
+  'thanks', 'thank', 'thankyou', 'tnx', 'thx', 'greetings', 'welcome', 'congrats', 'congratulations', 'gm', 'gn']);
+const GREET_OK = new Set([...GREET_CORE, 'good', 'all', 'everyone', 'guys', 'bot', 'dear', 'sir', 'ma', 'you', 'so', 'much', 'very',
+  'and', 'to', 'a', 'the', 'new', 'year', 'christmas', 'xmas', 'weekend', 'week', 'day', 'season', 'sunday', 'monday', 'tuesday',
+  'wednesday', 'thursday', 'friday', 'saturday', 'how', 'are', 'r', 'u', 'doing', 'today', 'there', 'oo', 'o', 'pls', 'please', 'boss']);
+/** A message that is only a greeting or thanks, e.g. "happy Sunday" or "good morning everyone". */
+export function isGreeting(w) {
+  return w.length > 0 && w.length <= 6 && w.some(x => GREET_CORE.has(x)) && w.every(x => GREET_OK.has(x));
+}
+
 export function reply(text, ctx) {
   const { faqs = [], schedule = {}, prefix = '.bot', isGroup = true, dmWithoutPrefix = true, now = new Date(),
     timeZone = 'Africa/Lagos', ai = false, announcements = [], outlines = [] } = ctx;
@@ -87,7 +97,9 @@ export function reply(text, ctx) {
   if (has('guide', 'tutorial', 'instructions') || /\bhow (do|does|can) (i|we) use (you|this|it|the bot)\b|\bhow (do|does) (you|this|it|the bot) work\b|\bwhat can you do\b/.test(w.join(' '))) {
     return guideText(prefix, ai);
   }
-  if (!w.length || (w.length <= 2 && has('help', 'menu', 'hi', 'hello', 'start', 'commands'))) return helpText(prefix, faqs);
+  // Greetings and thanks ("happy Sunday", "good morning all", "thank you"): just greet back.
+  if (isGreeting(w)) return ai ? { ai: query } : '👋 Hello! Type *' + prefix + ' help* to see what I can do.';
+  if (!w.length || (w.length <= 2 && has('help', 'menu', 'start', 'commands'))) return helpText(prefix, faqs);
   // Course outlines: ".bot outline phy101" sends the PDF. Questions about a topic in the outline go to the AI.
   if (has('outline', 'outlines', 'syllabus') && !has('explain', 'teach', 'why', 'how', 'what', 'mean', 'means')) {
     const code = course ? course.replace(COURSE_RE, (m, a, cm, n) => `${a}${n}`).toUpperCase() : null;

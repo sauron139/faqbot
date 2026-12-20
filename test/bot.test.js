@@ -96,3 +96,14 @@ test('guide explains how to use the bot', () => {
   }
   assert.match(reply('.bot help', ctx('2030-01-10T10:00:00Z')), /\.bot guide/);
 });
+
+test('greetings and thanks get a greeting back, not the timetable or the help menu', async () => {
+  const { reply, isGreeting } = await import('../src/commands.js');
+  for (const t of ['happy Sunday', 'good morning everyone', 'hi', 'hello', 'thank you so much', 'merry christmas all'])
+    assert.ok(isGreeting(t.toLowerCase().split(' ')), t);
+  assert.deepEqual(reply('.bot happy Sunday', { ai: true, isGroup: true }), { ai: 'happy Sunday' });
+  assert.match(reply('.bot happy Sunday', { ai: false, isGroup: true }), /Hello/);
+  assert.match(reply('.bot help', { ai: true, isGroup: true }), /timetable/);
+  assert.match(reply('.bot sunday', { ai: true, isGroup: true }), /Sun|class/i);
+  assert.ok(!isGreeting(['good', 'morning', 'when', 'is', 'the', 'exam']));
+});
