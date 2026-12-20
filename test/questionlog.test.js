@@ -36,3 +36,11 @@ test('short questions about assignments go to the AI, which has the assignment l
   assert.deepEqual(reply('.bot assignments', { ai: true, isGroup: true }), { ai: 'assignments' });
   assert.deepEqual(reply('.bot phy103 detachables', { ai: true, isGroup: true }), { ai: 'phy103 detachables' });
 });
+
+test('help and guide list every course outline as its own command', () => {
+  const ctx = { outlines: ['BIO101', 'CHM101', 'PHY101'], ai: true, isGroup: true };
+  for (const t of ['.bot help', '.bot guide']) {
+    const out = reply(t, ctx);
+    for (const c of ['bio101', 'chm101', 'phy101']) assert.match(out, new RegExp(`\\.bot outline ${c}`), `${t} ${c}`);
+  }
+});

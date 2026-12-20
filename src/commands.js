@@ -13,17 +13,21 @@ export function parsePrefixed(text, prefix, allowBare) {
   return allowBare ? t : null;
 }
 
-function helpText(prefix, faqs) {
+const outlineLines = (prefix, outlines) => outlines.length
+  ? ['📄 *Course outlines* (each sends the PDF):', ...outlines.map(c => `• *${prefix} outline ${c.toLowerCase()}*`)] : [];
+
+function helpText(prefix, faqs, outlines = []) {
   const topics = faqs.filter(f => f.id !== 'fallback' && f.keywords?.length).map(f => f.keywords[0]);
   return [`👋 Ask me with *${prefix}* in front. New here? Type *${prefix} guide*.`,
     `• *${prefix} timetable* (today), *${prefix} tomorrow*, *${prefix} monday*`,
     `• *${prefix} exams*, *${prefix} phy103 exam*`,
     `• *${prefix} next* (tests, deadlines and exams coming up), *${prefix} news* (latest announcements)`,
     `• *${prefix} phy101* (when and where a course holds)`,
-    topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : ''].filter(Boolean).join('\n');
+    topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : '',
+    ...outlineLines(prefix, outlines)].filter(Boolean).join('\n');
 }
 
-function guideText(prefix, ai) {
+function guideText(prefix, ai, outlines = []) {
   return [`📖 *How to use this bot*`,
     ``,
     `I'm an automatic helper for the class. I answer questions about the timetable, exams, deadlines and class materials.`,
@@ -38,7 +42,7 @@ function guideText(prefix, ai) {
     `• *${prefix} phy103 exam*: one course's exam`,
     `• *${prefix} next*: tests, deadlines and exams coming up`,
     `• *${prefix} mth101*: when and where a course holds`,
-    `• *${prefix} outline phy101*: a course outline (PDF)`,
+    ...(outlines.length ? outlineLines(prefix, outlines) : [`• *${prefix} outline phy101*: a course outline (PDF)`]),
     `• *${prefix} notes*: the class Drive folder`,
     `• *${prefix} cbt*: practise past questions`,
     ``,
@@ -95,15 +99,15 @@ export function reply(text, ctx) {
   const course = (w.join(' ').match(COURSE_RE) || [null])[0];
 
   if (has('guide', 'tutorial', 'instructions') || /\bhow (do|does|can) (i|we) use (you|this|it|the bot)\b|\bhow (do|does) (you|this|it|the bot) work\b|\bwhat can you do\b/.test(w.join(' '))) {
-    return guideText(prefix, ai);
+    return guideText(prefix, ai, outlines);
   }
   // Greetings and thanks ("happy Sunday", "good morning all", "thank you"): just greet back.
   if (isGreeting(w)) return ai ? { ai: query } : '👋 Hello! Type *' + prefix + ' help* to see what I can do.';
-  if (!w.length || (w.length <= 2 && has('help', 'menu', 'start', 'commands'))) return helpText(prefix, faqs);
+  if (!w.length || (w.length <= 2 && has('help', 'menu', 'start', 'commands'))) return helpText(prefix, faqs, outlines);
   // Course outlines: ".bot outline phy101" sends the PDF. Questions about a topic in the outline go to the AI.
   if (has('outline', 'outlines', 'syllabus') && !has('explain', 'teach', 'why', 'how', 'what', 'mean', 'means')) {
     const code = course ? course.replace(COURSE_RE, (m, a, cm, n) => `${a}${n}`).toUpperCase() : null;
-    const list = outlines.map(c => `• *${prefix} outline ${c.toLowerCase()}*`).join('\n');
+    const list = outlineLines(prefix, outlines).slice(1).join('\n');
     if (!outlines.length) return 'I don\'t have the course outlines yet. Ask the course rep.';
     if (!code) return `📄 *Course outlines*\nSend one of these and I'll send you the outline as a PDF:\n${list}`;
     if (!outlines.includes(code)) return `I don't have the ${code} outline. I have:\n${list}`;
