@@ -12,5 +12,6 @@ services:
     volumes:
       - ./auth_info:/app/auth_info
       - ./data:/app/data:ro
+      - ./live:/app/live          # announcements the course rep sends on WhatsApp (the bot writes here)
     mem_limit: 300m
     logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }

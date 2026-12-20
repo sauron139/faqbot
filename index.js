@@ -5,6 +5,7 @@ import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, isJidBroadca
   isJidStatusBroadcast, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { makeAi } from './src/ai.js';
+import { announceCommand, loadAnnouncements, saveAnnouncements } from './src/announcements.js';
 import { reply } from './src/commands.js';
 import { loadData } from './src/data.js';
 import { makeGuard } from './src/guard.js';
@@ -20,6 +21,7 @@ if (fs.existsSync('.env')) {
 const PREFIX = process.env.BOT_PREFIX || '.bot';
 const FOOTER = process.env.BOT_FOOTER ?? '_The Department of Physics · FAQ bot · type .bot help_';
 const DATA_DIR = process.env.DATA_DIR || './data';
+const LIVE_DIR = process.env.LIVE_DIR || './live';    // the only folder the bot writes to (announcements)
 const TZ = process.env.BOT_TIMEZONE || 'Africa/Lagos';
 const DM_WITHOUT_PREFIX = process.env.DM_WITHOUT_PREFIX !== 'false';
 const ADMINS = new Set((process.env.ADMIN_NUMBERS || '').split(',').map(n => n.replace(/\D/g, '')).filter(Boolean));
@@ -29,6 +31,7 @@ const guard = makeGuard();
 const ai = makeAi({ timeZone: TZ });
 
 let { data, problems } = loadData(DATA_DIR);
+data.announcements = loadAnnouncements(LIVE_DIR);
 if (problems.length) console.warn('Data problems:\n  ' + problems.join('\n  '));
 console.log(`Loaded ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.`);
 console.log(ai ? `AI answers on (${ai.model}), ${notesLine(data)}.` : 'AI answers off (no ANTHROPIC_API_KEY).');
@@ -59,7 +62,7 @@ function adminCommand(query) {
   const cmd = normalise(query);
   if (cmd === 'reload') {
     const r = loadData(DATA_DIR, data);
-    data = r.data;
+    data = { ...r.data, announcements: loadAnnouncements(LIVE_DIR) };
     return r.problems.length
       ? `⚠️ Reloaded with problems (kept the last good copy of those files):\n${r.problems.map(p => `• ${p}`).join('\n')}`
       : `✅ Reloaded: ${data.faqs.length} FAQs, ${(data.schedule.events || []).length} events, ${notesLine(data)}.`;
@@ -118,6 +121,15 @@ async function startBot() {
         // Admin commands: from the bot's own phone, or from a number in ADMIN_NUMBERS, in a private chat.
         const isAdmin = msg.key.fromMe || (ADMINS.size && ADMINS.has(senderNumber(msg) || ''));
         if (isAdmin && !isJidGroup(chat)) {
+          const ann = announceCommand(query, data.announcements || [], { timeZone: TZ });
+          if (ann) {
+            if (ann.changed) {
+              try { saveAnnouncements(LIVE_DIR, ann.list); data = { ...data, announcements: ann.list }; }
+              catch (e) { ann.reply = `⚠️ Could not save it: ${e.message}`; }
+            }
+            await sock.sendMessage(chat, { text: ann.reply }, { quoted: msg });
+            continue;
+          }
           const out = adminCommand(query);
           if (out) { await sock.sendMessage(chat, { text: out }, { quoted: msg }); continue; }
         }
@@ -132,7 +144,12 @@ async function startBot() {
             unlimited: !!isAdmin });
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
         }
-        await sock.sendMessage(chat, { text: FOOTER ? `${answer}\n\n${FOOTER}` : answer }, { quoted: msg });
+        // In a group, tag the person who asked. Any "@<number>" in the answer (e.g. the credits FAQ) becomes a real tag.
+        const asker = isGroup ? msg.key.participant : null;
+        const tagged = [...new Set([...(answer.match(/@(\d{8,15})\b/g) || [])].map(t => `${t.slice(1)}@s.whatsapp.net`))];
+        const head = asker && !answer.includes(`@${asker.split('@')[0]}`) ? `@${asker.split('@')[0]} ` : '';
+        const text = `${head}${answer}${FOOTER ? `\n\n${FOOTER}` : ''}`;
+        await sock.sendMessage(chat, { text, mentions: [...(asker ? [asker] : []), ...tagged] }, { quoted: msg });
       } catch (e) {
         console.error(`[${new Date().toISOString()}] Could not answer a message:`, e.stack || e.message);
       }

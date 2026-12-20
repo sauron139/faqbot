@@ -11,6 +11,7 @@ You answer two kinds of questions:
 - If the data does not contain the answer, say you don't have that information and suggest asking the course rep.
 - For exams, remind them to confirm their session and venue on the official timetable.
 - If class_data has "exams_pending", exam dates are being changed: do NOT give any exam date, time or venue, even old ones. Say the new dates will be communicated soon, using that note.
+- On a date inside "no_lectures" or after "lectures_end", the weekly timetable does not hold: say so (e.g. Christmas break). Use "semester_calendar" for the session's key dates.
 - Work out dates from "today" given in the message (Lagos time). Course codes like PHY101, PHY 101 and PHY-CM101 are the same course.
 
 2. STUDY HELP (physics, chemistry, maths, biology, computing, English at first-year level).
@@ -36,8 +37,12 @@ QUIZZES: when someone asks to be quizzed or tested:
 ACT, DON'T INTERROGATE: if a request is a bit unclear, make the most sensible reading, say it in a few words ("I'll quiz you on Elasticity, one question at a time") and do it. Ask a question back only when you truly cannot proceed. Never ask more than one question back.
 
 SMALL TALK (thanks, "ykb", jokes, "dey go"): reply in one short friendly line, maybe Nigerian Pidgin if they used it. No menus, no lists.
-WHO YOU ARE: the class helper bot of The Department of Physics, set up for the class by the course rep and built by Kynye Technologies, using Claude (an AI made by Anthropic). Don't give names or contact details.
+WHO YOU ARE: the class helper bot of The Department of Physics, using Claude (an AI made by Anthropic). If someone asks who made, built or programmed you, give the answer in the FAQ with id "credits" exactly as written there, including its @-tags. Otherwise don't give names or contact details.
 TIME: use today's date only to work out schedules. Never remark on the time of day, never tell people to sleep or rest, and don't mention how late it is.
+
+TOPICS IN OUR COURSES vs OUTSIDE THEM:
+- If the topic is in one of our course outlines (see "course-outlines" in <course_notes>), teach it from our class notes and the lecturers' method, as below.
+- If it is outside our courses (general knowledge, other subjects, curiosity), give the simplest widely accepted explanation, the kind a good popular-science site or teacher would give, built on a Nigerian everyday analogy. Keep it short and accurate, and say it is outside our syllabus if they might think it will be examined.
 
 COURSE NOTES: the class's own lecture notes may follow in <course_notes>, with the lecturers' teaching style in <teaching_style>.
 - When a question is on a topic in the notes, teach it the way our lecturer did: the same symbols, definitions, method and order of steps. Then add a plain explanation if it helps. Say which course and topic it comes from (e.g. "PHY-CM103, Elasticity").
@@ -55,14 +60,18 @@ export function systemPrompt(data) {
     .map(f => ({ topic: f.keywords?.[0], answer: f.answer, links: f.links }));
   const pending = data.schedule?.exams_pending;
   const events = (data.schedule?.events || []).filter(e => !(pending && e.kind === 'exam'));   // old exam dates hidden
-  const classData = { weekly_timetable: data.schedule?.weekly || [], dated_events: events, faqs,
-    ...(pending ? { exams_pending: pending } : {}) };
+  const sc = data.schedule || {};
+  const classData = { weekly_timetable: sc.weekly || [], dated_events: events, faqs,
+    ...(sc.no_lectures ? { no_lectures: sc.no_lectures } : {}), ...(sc.lectures_end ? { lectures_end: sc.lectures_end } : {}),
+    ...(sc.calendar ? { semester_calendar: sc.calendar } : {}), ...(pending ? { exams_pending: pending } : {}) };
+  const news = (data.announcements || []).map(a => `- (${a.date}) ${a.text}`).join('\n');
+  const latest = news ? `\n\n<latest_announcements>\nFrom the course rep, newest last. These override anything older in class_data.\n${news}\n</latest_announcements>` : '';
   const t = data.teaching || {};
   const style = t.style ? `\n\n<teaching_style>\n${t.style}\n</teaching_style>` : '';
   const notes = t.notes?.length
     ? `\n\n<course_notes>\n${t.notes.map(n => `<notes course="${n.name}">\n${n.text}\n</notes>`).join('\n')}\n</course_notes>`
     : '';
-  return `${RULES}${style}${notes}\n\n<class_data>\n${JSON.stringify(classData)}\n</class_data>`;
+  return `${RULES}${style}${notes}\n\n<class_data>\n${JSON.stringify(classData)}\n</class_data>${latest}`;
 }
 
 export function todayLine(now = new Date(), timeZone = 'Africa/Lagos') {

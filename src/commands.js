@@ -1,5 +1,6 @@
 // Turns a message into a reply. Schedule questions (timetable, exams, what's next) are answered from
 // schedule.json; everything else from faqs.json. Returns null when the bot should stay quiet.
+import { newsText } from './announcements.js';
 import { bestFaq } from './matcher.js';
 import { DAYS, addDays, courseSlots, formatDay, formatEvents, localToday, prettyDate, upcoming } from './schedule.js';
 import { similar, words } from './text.js';
@@ -17,7 +18,7 @@ function helpText(prefix, faqs) {
   return [`👋 Ask me with *${prefix}* in front. New here? Type *${prefix} guide*.`,
     `• *${prefix} timetable* (today), *${prefix} tomorrow*, *${prefix} monday*`,
     `• *${prefix} exams*, *${prefix} phy103 exam*`,
-    `• *${prefix} next* (tests, deadlines and exams coming up)`,
+    `• *${prefix} next* (tests, deadlines and exams coming up), *${prefix} news* (latest announcements)`,
     `• *${prefix} phy101* (when and where a course holds)`,
     topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : ''].filter(Boolean).join('\n');
 }
@@ -74,7 +75,7 @@ function withLinks(faq) {
  */
 export function reply(text, ctx) {
   const { faqs = [], schedule = {}, prefix = '.bot', isGroup = true, dmWithoutPrefix = true, now = new Date(),
-    timeZone = 'Africa/Lagos', ai = false } = ctx;
+    timeZone = 'Africa/Lagos', ai = false, announcements = [] } = ctx;
   const query = parsePrefixed(text, prefix, !isGroup && dmWithoutPrefix);
   if (query === null) return null;
   const w = words(query);
@@ -90,6 +91,7 @@ export function reply(text, ctx) {
   if (ai && w[0] === 'ask' && w.length > 1) return { ai: query.replace(/^\s*ask\b[\s:,-]*/i, '') };
   if (ai && w.length > 4) return { ai: query };
 
+  if (w.length <= 3 && has('news', 'announcement', 'announcements', 'updates')) return newsText(announcements, prefix);
   // exams
   if (has('exam') && schedule.exams_pending) return `📝 ${schedule.exams_pending}`;
   if (has('exam')) {
