@@ -41,9 +41,14 @@ The AI teaches the way your lecturers do when it has their material:
 - `data/style.md`: how working should be laid out (formula first, then substitution, one step per line, units and
   sign), how to explain, lecturer names. Plain text, any length.
 - `data/notes/<COURSE>.md`: the class's notes for each course. Every `.md` file there is sent with each AI question
+  (cached), so keep them to typed notes, not whole textbooks. `npm run check` warns past about 400 KB.
+- `data/library/<book>.json`: textbooks, prepared outside the bot and cut into sections
+  (`{ book, title, sections: [{ id, course, chapter, heading, kind, cite, text }] }`). For each AI question the bot
+  picks the up to 3 sections that match it best (keyword scoring, about 24,000 characters at most) and adds them to
+  that question only, so a whole book costs nothing until it is needed. Greetings, class questions and other subjects
+  get no sections. The bot logs `[ai] excerpts: <ids>` when it uses some.
 - `data/outlines/<CODE>.pdf` (+ `<CODE>.txt` for the caption): course outlines. `.bot outline phy101` sends the PDF; `.bot outline` lists them.
 - `live/questions-YYYY-MM.jsonl`: an anonymous log of the questions sent to the bot (only messages addressed to it; names, numbers, @-tags and emails removed). The course rep sends `questions` in a private chat to see the latest ones. The help text tells students about it.
-  (cached), so keep them to typed notes, not whole textbooks. `npm run check` warns past about 400 KB.
 
 `scripts/sync-notes.sh` builds `data/notes/` from course folders laid out as `<COURSE>/<NN-Topic>/notes.md`
 (`NOTES_SOURCE` in `.env`, default the folder above this repo). `scripts/sync-notes.sh --upload` also copies the

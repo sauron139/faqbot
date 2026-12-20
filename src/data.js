@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { validateFaqs } from './matcher.js';
 import { validateSchedule } from './schedule.js';
+import { loadLibrary } from './library.js';
 
 const NOTES_WARN_BYTES = 400_000;   // about 100k tokens: past this, every AI question gets noticeably dearer
 
@@ -39,5 +40,9 @@ export function loadData(dir, previous = { faqs: [], schedule: {} }) {
     out.teaching = loadTeaching(dir);
     if (out.teaching.bytes > NOTES_WARN_BYTES) problems.push(`notes: ${Math.round(out.teaching.bytes / 1000)} KB is a lot; each AI question will cost more`);
   } catch (e) { problems.push(`notes: ${e.message}`); }
+  try {
+    const lib = loadLibrary(dir);   // data/library/*.json: textbook sections, looked up per question
+    out.library = lib.library; problems.push(...lib.problems);
+  } catch (e) { problems.push(`library: ${e.message}`); }
   return { data: out, problems };
 }

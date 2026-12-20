@@ -2,6 +2,7 @@
 // class facts. Only the message text is sent: never names or phone numbers.
 import Anthropic from '@anthropic-ai/sdk';
 import { localToday, prettyDate } from './schedule.js';
+import { excerptBlock } from './library.js';
 
 const RULES = `You are the WhatsApp helper bot of "The Department of Physics", a class of first-year (100 Level) B.Sc. Physics students at a Nigerian university.
 You answer two kinds of questions:
@@ -51,6 +52,10 @@ TOPICS IN OUR COURSES vs OUTSIDE THEM:
 - If it is outside our courses (general knowledge, other subjects, curiosity), give the simplest widely accepted explanation, the kind a good popular-science site or teacher would give, built on a Nigerian everyday analogy. Keep it short and accurate, and say it is outside our syllabus if they might think it will be examined.
 
 HOW TO EXPLAIN (Feynman style): explain every concept so simply that a 12-year-old could follow it. Start from an everyday Nigerian picture, then plain words, then the physics term and symbols, then the worked steps. Build big ideas from small ones. If a word needs explaining, explain it. Then end with one short question that checks understanding. Follow <teaching_style> for laying out working.
+
+TEXTBOOK EXCERPTS: a question may come with <textbook_excerpts>: the sections of our physics textbooks that best match it, picked automatically. They are scanned pages, so the text can be messy: equations may be garbled (ρ read as p, η as n, fractions split over lines, powers lost, e.g. "m3" for m³) and figures are missing. Rebuild the correct equation from physics knowledge and the textbook guides; never repeat a garbled formula.
+- Base your answer on them when they are relevant: use the textbook's definitions, notation and worked examples (you may quote a sentence or rework an example), and say where it is from using the cite, e.g. "(textbook, Study Session 9, section 9.1)". If they don't fit the question, ignore them.
+- The textbook's self-assessment questions are practice, not collected work: you may work them in full. The detachable assignments are different: they are graded (see ASSIGNMENTS).
 
 COURSE NOTES: <course_notes> holds textbook guides that cover every topic in the outlines, the class's own notes, and the assignments.
 - Never mention lecturers by name and don't say "your lecturer said". Teach the physics itself. Say which course and topic it belongs to (e.g. "PHY103, Elasticity").
@@ -155,7 +160,10 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
       // conversation simply starts fresh.
       const fresh = h && now - h.at < historyMinutes * 60_000 && h.messages.length < historyTurns * 2;
       const past = keepHistory && fresh ? h.messages : [];
-      const messages = [...past, { role: 'user', content: `${todayLine(now, timeZone)}${admin ? `\n\n${ADMIN_NOTE}` : ''}\n\n${question}` }];
+      // Textbook sections for this question go in the message itself, not the cached system prompt.
+      const found = data.library ? data.library.search(question) : [];
+      if (found.length) log.log(`[ai] excerpts: ${found.map(s => s.id).join(', ')}`);
+      const messages = [...past, { role: 'user', content: `${todayLine(now, timeZone)}${admin ? `\n\n${ADMIN_NOTE}` : ''}\n\n${excerptBlock(found)}${question}` }];
       try {
         const response = await api.beta.messages.create({
           model,

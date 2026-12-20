@@ -42,7 +42,8 @@ console.log(ai ? `AI answers on (${ai.model}), ${notesLine(data)}.` : 'AI answer
 
 function notesLine(d) {
   const t = d.teaching || { notes: [], style: '' };
-  return `notes for ${t.notes.length} course${t.notes.length === 1 ? '' : 's'}${t.notes.length ? ` (${t.notes.map(n => n.name).join(', ')})` : ''}, style ${t.style ? 'on' : 'off'}`;
+  const lib = d.library ? `, textbook library ${d.library.size} sections` : '';
+  return `notes for ${t.notes.length} course${t.notes.length === 1 ? '' : 's'}${t.notes.length ? ` (${t.notes.map(n => n.name).join(', ')})` : ''}${lib}, style ${t.style ? 'on' : 'off'}`;
 }
 
 function ask(q) {
