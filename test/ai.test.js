@@ -145,3 +145,9 @@ test('the course rep, in a private chat, is told how to update the bot; students
   assert.match(text(client.calls[0]), /announce <text>/);
   assert.doesNotMatch(text(client.calls[1]), /announce <text>/);
 });
+
+test('students cannot update the bot from chat: only the course rep can', () => {
+  const p = systemPrompt(data);
+  assert.match(p, /Only the course rep can update what you know/);
+  assert.match(p, /don't say "noted"/);
+});
