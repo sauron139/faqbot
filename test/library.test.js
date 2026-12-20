@@ -74,10 +74,20 @@ test('excerpts go into the question, not the cached system prompt', async () => 
   const data = { faqs: [], schedule: {}, library: makeLibrary(books) };
   await ai.ask('explain bernoulli equation please', { data, chat: 'c', sender: 's' });
   const msg = sent.messages.at(-1).content;
-  assert.match(msg, /<textbook_excerpts>[\s\S]*Bernoulli equation/);
+  assert.match(msg, /<course_excerpts>[\s\S]*Bernoulli equation/);
   assert.match(msg, /cite="Demo, chapter 9, section 9.2"/);
   assert.doesNotMatch(sent.system[0].text, /streamline/);
   await ai.ask('happy sunday', { data, chat: 'c', sender: 's' });
-  assert.doesNotMatch(sent.messages.at(-1).content, /textbook_excerpts/);
+  assert.doesNotMatch(sent.messages.at(-1).content, /course_excerpts/);
   assert.equal(excerptBlock([]), '');
+});
+
+test('course codes and subject words name the course', async () => {
+  const { courseOf } = await import('../src/library.js');
+  assert.deepEqual(courseOf('explain PHY-CM 101 projectiles'), ['PHY101']);
+  assert.deepEqual(courseOf('chm101 bonding'), ['CHM101']);
+  assert.deepEqual(courseOf('a maths question on sets'), ['MTH101']);
+  assert.deepEqual(courseOf('help with English concord'), ['GST111']);
+  assert.deepEqual(courseOf('physics please'), ['PHY101', 'PHY103']);
+  assert.equal(courseOf('what is a set'), null);
 });

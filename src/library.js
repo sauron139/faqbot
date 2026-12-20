@@ -12,7 +12,7 @@ if then than too very just also about please explain tell show give help need wa
 meaning bot sir ma abeg pls plz hi hello thanks thank whats question questions answer topic course
 assignment assignments test tests exam exams deadline submit submission venue lecture lectures class today tomorrow
 timetable time date day week lt hall room venue life working send outline outlines portal register
-chemistry biology english maths mathematics computer morning afternoon happy good sunday monday tuesday wednesday thursday friday saturday`.split(/\s+/));
+chemistry chemical biology biological english maths math mathematics computer computing physics practice morning afternoon happy good sunday monday tuesday wednesday thursday friday saturday`.split(/\s+/));
 
 /** Lower-case words with plurals and common endings trimmed, stop words dropped. */
 export function terms(text) {
@@ -24,6 +24,21 @@ export function terms(text) {
 }
 
 const HEADING_WEIGHT = 4;   // a word in the section heading counts as much as four in the body
+
+// Course codes (PHY101, PHY-CM 101, chm101 ...) and subject words name the course a question is about.
+const SUBJECTS = [[/\b(chemistry|chemical)\b/, ['CHM101']], [/\b(biology|biological)\b/, ['BIO101']],
+  [/\b(maths?|mathematics)\b/, ['MTH101']], [/\b(computer|computing|cos)\b/, ['COS101']],
+  [/\b(english|gst|grammar|communication)\b/, ['GST111']], [/\bphysics\b/, ['PHY101', 'PHY103']]];
+
+/** The course(s) a question names, or null. */
+export function courseOf(question) {
+  const q = String(question);
+  const code = q.toUpperCase().replace(/[\s-]+/g, '').replace(/([A-Z]{3})CM/, '$1').match(/(PHY|CHM|MTH|BIO|COS|GST)(\d{3})/);
+  if (code) return [`${code[1]}${code[2]}`];
+  const low = q.toLowerCase();
+  for (const [re, list] of SUBJECTS) if (re.test(low)) return list;
+  return null;
+}
 
 /** Builds the search index for a list of sections. */
 export function makeLibrary(books) {
@@ -55,7 +70,7 @@ export function makeLibrary(books) {
    */
   function search(question, { max = 3, budget = 24_000, minScore = 2.5 } = {}) {
     const q = [...new Set(terms(question))].filter(w => df.has(w) && df.get(w) < docs.length * 0.9);
-    const course = (String(question).toUpperCase().replace(/\s+/g, '').match(/PHY(?:-?CM)?(101|103)/) || [])[1];
+    const course = courseOf(question);
     const chap = Number((String(question).toLowerCase().match(/\b(?:chapter|study session|session|ss|ch)\s*(\d{1,2})\b/) || [])[1]) || 0;
     if (!q.length && !chap) return [];
     if (!(course || chap || q.some(isTopic))) return [];
@@ -65,14 +80,18 @@ export function makeLibrary(books) {
         const f = d.tf.get(w); if (!f) continue;
         score += idf(w) * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * d.len / avg));
       }
-      if (course && sections[i].course === `PHY${course}`) score *= 1.3;
+      if (course && course.includes(sections[i].course)) score *= 1.5;
+      else if (course) score *= 0.5;
       if (chap && sections[i].chapter === chap) score = (score + 3) * 2;   // "chapter 8" means that chapter
       return { s: sections[i], score };
     }).filter(x => x.score >= minScore).sort((a, b) => b.score - a.score)
       .filter((x, _, all) => x.score >= all[0].score * 0.5);   // keep only sections close to the best match
     const out = []; let used = 0;
+    let practice = 0;
     for (const { s } of scored) {
       if (out.length >= max) break;
+      if (s.kind === 'practice' && practice >= 1 && scored.some(x => x.s.kind !== 'practice' && !out.includes(x.s))) continue;
+      if (s.kind === 'practice') practice++;
       if (used + s.text.length > budget && out.length) continue;
       out.push(s); used += s.text.length;
     }
@@ -101,6 +120,6 @@ export function loadLibrary(dir) {
 /** The excerpt block added to a question, or '' when nothing matches. */
 export function excerptBlock(sections) {
   if (!sections.length) return '';
-  return `<textbook_excerpts>\n${sections.map(s =>
-    `<excerpt cite="${s.cite}" course="${s.course}">\n${s.text}\n</excerpt>`).join('\n')}\n</textbook_excerpts>\n\n`;
+  return `<course_excerpts>\n${sections.map(s =>
+    `<excerpt cite="${s.cite}" course="${s.course}">\n${s.text}\n</excerpt>`).join('\n')}\n</course_excerpts>\n\n`;
 }
