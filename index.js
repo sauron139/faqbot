@@ -120,6 +120,7 @@ async function startBot() {
 
         // Admin commands: from the bot's own phone, or from a number in ADMIN_NUMBERS, in a private chat.
         const isAdmin = msg.key.fromMe || (ADMINS.size && ADMINS.has(senderNumber(msg) || ''));
+        if (!isJidGroup(chat) && !msg.key.fromMe) console.log(`[dm] admin=${isAdmin ? 'yes' : 'no'}${senderNumber(msg) ? '' : ' (no phone number on this message)'}`);
         if (isAdmin && !isJidGroup(chat)) {
           const ann = announceCommand(query, data.announcements || [], { timeZone: TZ });
           if (ann) {
@@ -141,7 +142,7 @@ async function startBot() {
         if (typeof answer === 'object') {                     // a question for the AI
           await sock.sendPresenceUpdate('composing', chat).catch(() => {});
           answer = await ai.ask(answer.ai, { data, chat, sender: msg.key.participant || chat, keepHistory: true,
-            unlimited: !!isAdmin });
+            unlimited: !!isAdmin, admin: !!isAdmin && !isGroup });
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
         }
         // In a group, tag the person who asked. Any "@<number>" in the answer (e.g. the credits FAQ) becomes a real tag.

@@ -134,3 +134,14 @@ test('course notes and teaching style go into the cached prompt', async () => {
   assert.deepEqual([none.style, none.notes], ['', []]);
   fs.rmSync(dir, { recursive: true });
 });
+
+test('the course rep, in a private chat, is told how to update the bot; students are not', async () => {
+  const client = fakeClient();
+  const ai = makeAi({ client, log: quiet });
+  const t = new Date('2030-01-10T10:00:00Z');
+  await ai.ask('how do i update your info without the server', { data, chat: 'rep', sender: 'rep', admin: true, unlimited: true, now: t });
+  await ai.ask('how do i update your info without the server', { data, chat: 'stu', sender: 'stu', now: t });
+  const text = c => c.messages.at(-1).content;
+  assert.match(text(client.calls[0]), /announce <text>/);
+  assert.doesNotMatch(text(client.calls[1]), /announce <text>/);
+});

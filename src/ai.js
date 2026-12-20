@@ -55,6 +55,14 @@ STYLE: this is WhatsApp. Class questions: short and direct (under about 100 word
 Never ask for or repeat phone numbers or other personal details. Refuse requests unrelated to school or this class politely and briefly.`;
 
 /** The cached part of the prompt: rules plus the class data. Changes only when the data is reloaded. */
+// Added to the course rep's own private messages, so the bot can explain how to update it.
+const ADMIN_NOTE = `(This private message is from the course rep, who is an admin of this bot. They can update what you know right here in this chat, with no server or reprogramming, by sending these commands as a message on their own:
+• announce <text>: adds a new fact or update, used at once (e.g. "announce The PHY101 test has moved to Friday 10am, LT 026")
+• announcements: lists them, numbered
+• remove <number>: deletes an out-of-date one
+• admin: shows this list · status: is the bot OK? · reload: re-reads the data files
+If they ask how to update, change or teach you, tell them this. Only bigger changes (new course notes, the timetable file, the bot's code) need the server.)`;
+
 export function systemPrompt(data) {
   const faqs = (data.faqs || []).filter(f => f.id !== 'fallback')
     .map(f => ({ topic: f.keywords?.[0], answer: f.answer, links: f.links }));
@@ -122,7 +130,7 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
      * @param {object} opts { data, chat, sender, keepHistory, unlimited, now }
      * @returns {Promise<string>} the reply text (always something to send)
      */
-    async ask(question, { data, chat, sender, keepHistory = false, unlimited = false, now = new Date() }) {
+    async ask(question, { data, chat, sender, keepHistory = false, unlimited = false, admin = false, now = new Date() }) {
       const small = question.trim().split(/\s+/).length <= smallWords;
       const ok = allowance(sender || chat, unlimited, small, now);
       if (ok === 'total') {
@@ -138,7 +146,7 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
       // conversation simply starts fresh.
       const fresh = h && now - h.at < historyMinutes * 60_000 && h.messages.length < historyTurns * 2;
       const past = keepHistory && fresh ? h.messages : [];
-      const messages = [...past, { role: 'user', content: `${todayLine(now, timeZone)}\n\n${question}` }];
+      const messages = [...past, { role: 'user', content: `${todayLine(now, timeZone)}${admin ? `\n\n${ADMIN_NOTE}` : ''}\n\n${question}` }];
       try {
         const response = await api.beta.messages.create({
           model,
