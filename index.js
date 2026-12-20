@@ -11,6 +11,8 @@ import { reply } from './src/commands.js';
 import { loadData } from './src/data.js';
 import { makeGuard } from './src/guard.js';
 import { normalise } from './src/text.js';
+import { due, eligible, eveningText, loadQotd, morningText, pickQuestion, qotdCommand, saveQotd } from './src/qotd.js';
+import { localToday } from './src/schedule.js';
 
 // Settings come from the environment (or a .env file next to this one). Phone numbers never go in the code.
 if (fs.existsSync('.env')) {
@@ -29,6 +31,9 @@ const outlineCodes = () => (fs.existsSync(OUTLINE_DIR) ? fs.readdirSync(OUTLINE_
 const TZ = process.env.BOT_TIMEZONE || 'Africa/Lagos';
 const DM_WITHOUT_PREFIX = process.env.DM_WITHOUT_PREFIX !== 'false';
 const ADMINS = new Set((process.env.ADMIN_NUMBERS || '').split(',').map(n => n.replace(/\D/g, '')).filter(Boolean));
+const QOTD = { morning: process.env.QOTD_MORNING || '07:30', evening: process.env.QOTD_EVENING || '19:00',
+  bankUrl: process.env.CBT_BANK_URL || 'https://cbt.kynye.com/api/v1/bank', link: process.env.CBT_LINK || 'https://cbt.kynye.com',
+  dept: process.env.QOTD_DEPT || 'PHY' };
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const started = Date.now();
 const guard = makeGuard();
@@ -81,6 +86,106 @@ function adminCommand(query) {
   return null;
 }
 
+// ---- Question of the day ----
+let sockNow = null;                 // the connected socket, for the timer
+let qotd = loadQotd(LIVE_DIR);
+let pool = null, poolAt = 0;
+
+/** Eligible questions from the CBT bank, refreshed every 6 hours; a saved copy covers the CBT site being down. */
+async function qotdPool() {
+  if (pool && Date.now() - poolAt < 6 * 3600e3) return pool;
+  const cache = `${LIVE_DIR}/qotd-bank.json`;
+  try {
+    const r = await fetch(QOTD.bankUrl, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const p = eligible(await r.json(), QOTD.dept);
+    if (!p.questions.length) throw new Error('no suitable questions');
+    fs.mkdirSync(LIVE_DIR, { recursive: true });
+    fs.writeFileSync(cache, JSON.stringify({ courses: [...p.courses.values()], questions: p.questions }));
+    pool = p; poolAt = Date.now();
+  } catch (e) {
+    console.error('Question of the day: could not fetch the CBT bank:', e.message);
+    if (!pool && fs.existsSync(cache)) {
+      const c = JSON.parse(fs.readFileSync(cache, 'utf8'));
+      pool = { courses: new Map(c.courses.map(x => [x.id, x])), questions: c.questions }; poolAt = Date.now() - 5 * 3600e3;
+    }
+  }
+  return pool;
+}
+
+async function myGroups(sock) {
+  const all = await sock.groupFetchAllParticipating();
+  return Object.values(all).map(g => ({ id: g.id, name: g.subject || 'Unnamed group' })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function sendAll(sock, text) {
+  for (const id of qotd.groups) {
+    try { await sock.sendMessage(id, { text }); } catch (e) { console.error('Question of the day: could not post to a group:', e.message); }
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+
+async function postQuestion(sock) {
+  const p = await qotdPool();
+  const pick = p && pickQuestion(p, qotd.used, localToday(new Date(), TZ).date);
+  if (!pick) return false;
+  const q = p.questions.find(x => x.id === pick.id);
+  qotd = { ...qotd, day: localToday(new Date(), TZ).date, answered: false, postedAt: Date.now(),
+    q: { ...pick, q: q.q, o: q.o, a: q.a, e: q.e, topic: q.topic, title: p.courses.get(q.course)?.title },
+    used: [...qotd.used, q.id].slice(-3000) };
+  saveQotd(LIVE_DIR, qotd);                                   // saved first, so a crash can't post twice
+  await sendAll(sock, morningText(qotd.q, { title: qotd.q.title }, { link: QOTD.link, eveningAt: QOTD.evening }));
+  console.log(`[${new Date().toISOString()}] Question of the day posted (${q.id}) to ${qotd.groups.length} group(s).`);
+  return true;
+}
+
+async function postAnswer(sock) {
+  qotd = { ...qotd, answered: true };
+  saveQotd(LIVE_DIR, qotd);
+  await sendAll(sock, eveningText(qotd.q, { title: qotd.q.title }, { link: QOTD.link }));
+  console.log(`[${new Date().toISOString()}] Question of the day answer posted (${qotd.q.id}).`);
+}
+
+let qotdBusy = false;
+setInterval(async () => {
+  if (!sockNow || qotdBusy) return;
+  qotdBusy = true;
+  try {
+    const what = due(qotd, new Date(), TZ, QOTD);
+    if (what === 'morning' && !(await postQuestion(sockNow))) {
+      qotd = { ...qotd, day: localToday(new Date(), TZ).date, q: null, answered: true }; saveQotd(LIVE_DIR, qotd);
+      console.error('Question of the day: no question available today.');
+    }
+    if (what === 'evening') await postAnswer(sockNow);
+  } catch (e) { console.error('Question of the day failed:', e.message); }
+  finally { qotdBusy = false; }
+}, 60000).unref();
+
+async function qotdAdmin(sock, chat, query, msg) {
+  if (!/^qotd\b/i.test(query.trim())) return false;
+  let groups = [];
+  try { groups = await myGroups(sock); } catch (e) { console.error('Could not list groups:', e.message); }
+  const today = localToday(new Date(), TZ).date;
+  const r = qotdCommand(query, qotd, groups, { ...QOTD, today });
+  if (r.changed) { qotd = r.state; saveQotd(LIVE_DIR, qotd); }
+  let text = r.reply;
+  if (r.action === 'preview') {
+    const p = await qotdPool();
+    const pick = p && pickQuestion(p, qotd.used, today);
+    const q = pick && p.questions.find(x => x.id === pick.id);
+    text = q ? `👀 *Preview* (a sample; nothing was posted):\n\n${morningText({ ...pick, ...q }, p.courses.get(q.course), { link: QOTD.link, eveningAt: QOTD.evening })}`
+      : '⚠️ No questions available: the CBT bank could not be loaded.';
+  }
+  if (r.action === 'post') {
+    if (!qotd.groups.length) text = 'No groups are ticked yet. Send *qotd* to choose.';
+    else if (qotd.day === today && qotd.q) text = "Today's question is already out.";
+    else text = (await postQuestion(sock)) ? `✅ Posted to ${qotd.groups.length} group(s). The answer follows at ${QOTD.evening} (or 2 hours from now, if later).`
+      : '⚠️ No questions available: the CBT bank could not be loaded.';
+  }
+  await sock.sendMessage(chat, { text }, { quoted: msg });
+  return true;
+}
+
 let retries = 0;
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState('./auth_info');
@@ -99,8 +204,9 @@ async function startBot() {
 
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
-    if (connection === 'open') { retries = 0; console.log(`[${new Date().toISOString()}] Connected and listening.`); }
+    if (connection === 'open') { retries = 0; sockNow = sock; console.log(`[${new Date().toISOString()}] Connected and listening.`); }
     if (connection !== 'close') return;
+    if (sockNow === sock) sockNow = null;
     const code = lastDisconnect?.error?.output?.statusCode;
     if (code === DisconnectReason.loggedOut) {
       console.error('Logged out from the phone. Delete the auth_info folder and pair again.');
@@ -136,6 +242,7 @@ async function startBot() {
             await sock.sendMessage(chat, { text: ann.reply }, { quoted: msg });
             continue;
           }
+          if (await qotdAdmin(sock, chat, query, msg)) continue;
           const asked = questionsCommand(query, LIVE_DIR);
           if (asked) { await sock.sendMessage(chat, { text: asked }, { quoted: msg }); continue; }
           const out = adminCommand(query);

@@ -46,6 +46,7 @@ export function announceCommand(raw, list, { now = new Date(), timeZone = 'Afric
       '• *announcements*: see them, numbered',
       '• *remove* <number>: delete one that is out of date',
       '• *questions*: the last 20 questions students asked me (no names or numbers)',
+      '• *qotd*: question of the day in the class groups (choose groups, preview, post)',
       '• *reload*: re-read the data files · *status*: is the bot OK?'].join('\n') };
   }
   if (cmd === 'announcements') {

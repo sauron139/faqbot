@@ -57,6 +57,12 @@ notes and `style.md` to `BOT_SERVER` and restarts the bot. Notes and style stay 
 **Admin** (private chat, from the bot's own phone or a number in `ADMIN_NUMBERS`):
 `.bot reload` reloads the data files without a restart and reports mistakes; `.bot status`.
 
+**Question of the day** (admin, private chat): `qotd` lists the bot's groups and which get it; `qotd on <n>` / `qotd off <n>`;
+`qotd preview` shows a sample; `qotd post` posts today's now; `qotd skip` skips today. Each day one question from the
+Kynye CBT bank (Physics-department courses, taking turns; no diagrams, no repeats) goes out at `QOTD_MORNING` (default
+07:30) and its answer with the explanation at `QOTD_EVENING` (default 19:00), Lagos time. The chosen groups and the
+questions already used are kept in `live/qotd.json`. Settings: `CBT_BANK_URL`, `CBT_LINK`, `QOTD_DEPT` (default `PHY`).
+
 ## Set up
 Needs Node.js 20 or newer.
 ```bash
