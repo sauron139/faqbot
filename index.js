@@ -37,7 +37,22 @@ const QOTD = { morning: process.env.QOTD_MORNING || '07:30', evening: process.en
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const started = Date.now();
 const guard = makeGuard();
-const ai = makeAi({ timeZone: TZ });
+const ai = makeAi({ timeZone: TZ, prefix: PREFIX,
+  onOutage: reason => alertAdmins(reason === 'credit'
+    ? '⚠️ *AI answers have stopped: the Anthropic API account is out of credit.*\nTop it up at platform.claude.com → Billing (turning on auto-reload stops this happening again).\n\nMeanwhile commands still work, and I answer study questions from the FAQs and textbook library. I\'ll try the AI again every 20 minutes and tell you when it\'s back.'
+    : '⚠️ *AI answers have stopped: the API key was refused.* Check ANTHROPIC_API_KEY in the server\'s .env.\n\nMeanwhile I answer from the FAQs and textbook library.'),
+  onRestore: () => alertAdmins('✅ AI answers are working again.') });
+
+/** A private message to the course rep(s): the numbers in ADMIN_NUMBERS, or else the bot's own number. */
+async function alertAdmins(text) {
+  const sock = sockNow;
+  if (!sock) return;
+  const to = ADMINS.size ? [...ADMINS].map(n => `${n}@s.whatsapp.net`) : [sock.user?.id?.replace(/:\d+@/, '@')].filter(Boolean);
+  for (const jid of to) {
+    try { await sock.sendMessage(jid, { text }); } catch (e) { console.error('Could not alert the course rep:', e.message); }
+  }
+  console.log(`[${new Date().toISOString()}] Alerted the course rep: ${text.split('\n')[0]}`);
+}
 
 let { data, problems } = loadData(DATA_DIR);
 data.announcements = loadAnnouncements(LIVE_DIR);
@@ -81,7 +96,8 @@ function adminCommand(query) {
     const h = ((Date.now() - started) / 3600000).toFixed(1);
     const a = ai ? ai.stats() : null;
     return `✅ Running for ${h} h. ${data.faqs.length} FAQs, ${(data.schedule.weekly || []).length} timetable slots, ${(data.schedule.events || []).length} events.\n` +
-      (a ? `🤖 AI on (${ai.model}): ${a.questions} of ${a.dailyTotal} AI answers used today; limit ${a.dailyLimit} per person.` : '🤖 AI off (no API key).');
+      (a ? `🤖 AI on (${ai.model}): ${a.questions} of ${a.dailyTotal} AI answers used today; limit ${a.dailyLimit} per person.` : '🤖 AI off (no API key).') +
+      (a?.outage ? `\n⚠️ AI answers paused since ${a.outage.since.toISOString().slice(0, 16).replace('T', ' ')} UTC (${a.outage.reason === 'credit' ? 'out of credit' : 'API key refused'}); answering from the FAQs and library meanwhile.` : '');
   }
   return null;
 }

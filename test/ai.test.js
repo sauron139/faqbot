@@ -183,3 +183,58 @@ test('a 400 clears the chat history so the next message is not stuck', async () 
   assert.equal(await ai.ask('hello again friend', dm), 'Ok.');
   assert.equal(client.calls.at(-1).messages.length, 1);
 });
+
+test('out of credit: answers from the library, pauses the API, alerts once, and says when it is back', async () => {
+  const { default: A } = await import('@anthropic-ai/sdk');
+  const { makeLibrary } = await import('../src/library.js');
+  const sec = (id, kind, text) => ({ id, course: 'PHY103', chapter: 4, heading: id, kind, cite: `PHY103 ${id}`, text });
+  const library = makeLibrary([{ title: 'Physics', sections: [
+    sec('textbook, ch. 4', 'section', 'Surface tension is the force per unit length acting along the surface of a liquid. It makes drops spherical.'),
+    sec('viscosity', 'section', 'Viscosity is internal friction in a fluid.'), sec('elasticity', 'section', 'Hooke law, stress and strain.')] }]);
+  const withLib = { ...data, library };
+  let broke = true;
+  const client = fakeClient();
+  client.beta.messages.create = async (req) => {
+    client.calls.push(req);
+    if (broke) throw new A.BadRequestError(400, { error: { message: 'Your credit balance is too low to access the Anthropic API.' } },
+      'Your credit balance is too low to access the Anthropic API.', new Headers());
+    return { content: [{ type: 'text', text: 'Answer.' }], stop_reason: 'end_turn', usage: {} };
+  };
+  const alerts = [];
+  const ai = makeAi({ client, log: quiet, dailyTotal: 1, onOutage: r => alerts.push(`down:${r}`), onRestore: () => alerts.push('up') });
+  const t0 = new Date('2030-01-10T10:00:00Z');
+  const ask = (q, mins = 0) => ai.ask(q, { data: withLib, chat: 'g', sender: 's', now: new Date(+t0 + mins * 60_000) });
+
+  const first = await ask('explain surface tension in phy103 please');
+  assert.match(first, /AI answers are paused/);
+  assert.match(first, /PHY103 textbook, ch\. 4/);
+  assert.match(first, /force per unit length/);
+  assert.deepEqual(alerts, ['down:credit']);
+  assert.equal(ai.stats().outage.reason, 'credit');
+  assert.equal(ai.stats().questions, 0);                              // a failed question isn't counted
+
+  const calls = client.calls.length;
+  assert.match(await ask('what is the timetable for this week', 5), /\.bot timetable/);   // no match: list of commands
+  assert.match(await ask('what is the cbt app link please', 6), /paused[\s\S]*cbt/i);      // FAQ match
+  assert.equal(client.calls.length, calls);                                                // paused: no API calls
+  await ask('explain surface tension again please', 25);                                   // pause over, still no credit
+  assert.equal(client.calls.length, calls + 1);
+  assert.deepEqual(alerts, ['down:credit']);                                               // alerted once only
+
+  broke = false;
+  assert.equal(await ask('explain surface tension again please', 50), 'Answer.');
+  assert.deepEqual(alerts, ['down:credit', 'up']);
+  assert.equal(ai.stats().outage, null);
+});
+
+test('offline answers prefer explanations over practice questions, and join broken lines', async () => {
+  const { offlineAnswer, clip } = await import('../src/offline.js');
+  const practice = { kind: 'practice', cite: 'practice set', text: 'Q1. Which is right? Answer B.' };
+  const notes = { kind: 'notes', cite: 'our PHY103 lecture notes', text: 'SURFACE TENSION\nThe surface of a liquid behaves\nlike a stretched skin.\n• Drops are spherical.' };
+  const library = { search: () => [practice, notes] };
+  const out = offlineAnswer('explain surface tension', { faqs: [], library });
+  assert.match(out, /our PHY103 lecture notes/);
+  assert.match(out, /The surface of a liquid behaves like a stretched skin\.\n• Drops/);
+  assert.match(offlineAnswer('explain surface tension', { faqs: [], library: { search: () => [practice] } }), /practice set/);
+  assert.equal(clip('One sentence here. Two. ' + 'x'.repeat(50), 30), 'One sentence here. Two.');
+});

@@ -1,5 +1,6 @@
 // Answers free-form questions with Claude, using the class data (timetable, events, FAQs) as its only source of
 // class facts. Only the message text is sent: never names or phone numbers.
+import { offlineAnswer } from './offline.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { localToday, prettyDate } from './schedule.js';
 import { excerptBlock } from './library.js';
@@ -109,12 +110,17 @@ export function replyText(response) {
 
 export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, model = process.env.AI_MODEL || 'claude-opus-5-5',
   effort = process.env.AI_EFFORT || 'medium', dailyLimit = Number(process.env.AI_DAILY_LIMIT || 20), dailyTotal = Number(process.env.AI_DAILY_TOTAL || 150),
-  historyTurns = 8, historyMinutes = 60, smallWords = 3, timeZone = 'Africa/Lagos', log = console } = {}) {
+  historyTurns = 8, historyMinutes = 60, smallWords = 3, timeZone = 'Africa/Lagos', log = console,
+  pauseMinutes = 20, onOutage = () => {}, onRestore = () => {}, prefix = '.bot' } = {}) {
   if (!client && !apiKey) return null;                       // no key: AI off, the bot works as before
   const api = client || new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });
   const histories = new Map();                               // chat → { at, messages }
   const used = new Map();                                    // sender → { day, n }
   let today = { day: '', questions: 0 };
+  // An outage the bot can't fix itself (no credit, or a key problem): stop calling the API for a while,
+  // answer from the FAQs and textbook library instead, and tell the course rep once.
+  let outage = null;                                         // { since, until, reason }
+  const isCredit = e => e?.status === 402 || /credit balance|billing|purchase credits/i.test(e?.message || '');
 
   // Short messages (small talk, a one-word quiz answer) are cheap, so they don't use up the daily questions,
   // but they have their own, larger cap.
@@ -138,13 +144,14 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
 
   return {
     model,
-    stats: () => ({ ...today, dailyLimit, dailyTotal }),
+    stats: () => ({ ...today, dailyLimit, dailyTotal, outage }),
     /**
      * @param {string} question  the message text (prefix removed)
      * @param {object} opts { data, chat, sender, keepHistory, unlimited, now }
      * @returns {Promise<string>} the reply text (always something to send)
      */
     async ask(question, { data, chat, sender, keepHistory = false, unlimited = false, admin = false, now = new Date() }) {
+      if (outage && now < outage.until) return offlineAnswer(question, data, { prefix });
       const small = question.trim().split(/\s+/).length <= smallWords;
       const ok = allowance(sender || chat, unlimited, small, now);
       if (ok === 'total') {
@@ -179,6 +186,11 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
           system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral', ttl: '1h' } }],
           messages,
         });
+        if (outage) {
+          log.log(`[ai] answers are working again (paused since ${outage.since.toISOString()})`);
+          outage = null;
+          try { onRestore(); } catch { /* never let an alert break an answer */ }
+        }
         const u = response.usage || {};
         log.log(`[ai] in=${u.input_tokens} cache_read=${u.cache_read_input_tokens} cache_write=${u.cache_creation_input_tokens} out=${u.output_tokens} stop=${response.stop_reason}`);
         if (response.stop_reason === 'refusal') {
@@ -196,7 +208,14 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
         const status = e instanceof Anthropic.APIError ? e.status : undefined;
         log.error(`[ai] request failed${status ? ` (HTTP ${status})` : ''}: ${e.message}`);
         if (status === 400) histories.delete(key);            // a rejected history must not keep this chat stuck
-        if (e instanceof Anthropic.AuthenticationError) return 'The AI part of the bot is not set up correctly. Please tell the course rep.';
+        if (isCredit(e) || e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+          today.questions = Math.max(0, today.questions - 1);  // an unanswered question doesn't use up the day
+          const first = !outage;
+          const reason = isCredit(e) ? 'credit' : 'key';
+          outage = { since: first ? now : outage.since, until: new Date(+now + pauseMinutes * 60_000), reason };
+          if (first) { try { onOutage(reason); } catch { /* never let an alert break an answer */ } }
+          return offlineAnswer(question, data, { prefix });
+        }
         if (e instanceof Anthropic.RateLimitError) return "I'm getting a lot of questions right now. Please try again in a minute.";
         return "Sorry, I couldn't answer that right now. Please try again later.";
       }
