@@ -5,6 +5,7 @@ import path from 'node:path';
 import { validateFaqs } from './matcher.js';
 import { validateSchedule } from './schedule.js';
 import { loadLibrary } from './library.js';
+import { validateMaterials } from './materials.js';
 
 const NOTES_WARN_BYTES = 400_000;   // about 100k tokens: past this, every AI question gets noticeably dearer
 
@@ -36,6 +37,8 @@ export function loadData(dir, previous = { faqs: [], schedule: {} }) {
   };
   read('faqs.json', validateFaqs, 'faqs');
   read('schedule.json', validateSchedule, 'schedule');
+  // data/materials.json (optional): Drive links to each course's outline and to each week's slides
+  if (fs.existsSync(path.join(dir, 'materials.json'))) read('materials.json', validateMaterials, 'materials');
   try {
     out.teaching = loadTeaching(dir);
     if (out.teaching.bytes > NOTES_WARN_BYTES) problems.push(`notes: ${Math.round(out.teaching.bytes / 1000)} KB is a lot; each AI question will cost more`);

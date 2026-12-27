@@ -1,6 +1,7 @@
 // Turns a message into a reply. Schedule questions (timetable, exams, what's next) are answered from
 // schedule.json; everything else from faqs.json. Returns null when the bot should stay quiet.
 import { newsText } from './announcements.js';
+import { slidesReply, weekAsked } from './materials.js';
 import { bestFaq } from './matcher.js';
 import { DAYS, addDays, courseSlots, formatDay, formatEvents, localToday, prettyDate, upcoming } from './schedule.js';
 import { similar, words } from './text.js';
@@ -23,6 +24,7 @@ function helpText(prefix, faqs, outlines = []) {
     `• *${prefix} exams*, *${prefix} phy103 exam*`,
     `• *${prefix} next* (tests, deadlines and exams coming up), *${prefix} news* (latest announcements)`,
     `• *${prefix} phy101* (when and where a course holds)`,
+    `• *${prefix} slides phy101* (all weeks), *${prefix} slides phy101 week 2* (one week)`,
     topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : '',
     ...outlineLines(prefix, outlines)].filter(Boolean).join('\n');
 }
@@ -43,6 +45,8 @@ function guideText(prefix, ai, outlines = []) {
     `• *${prefix} next*: tests, deadlines and exams coming up`,
     `• *${prefix} mth101*: when and where a course holds`,
     ...(outlines.length ? outlineLines(prefix, outlines) : [`• *${prefix} outline phy101*: a course outline (PDF)`]),
+    `• *${prefix} slides phy101*: every week's slides for a course`,
+    `• *${prefix} slides phy101 week 2*: just one week's slides`,
     `• *${prefix} notes*: the class Drive folder`,
     `• *${prefix} cbt*: practise past questions`,
     ``,
@@ -90,7 +94,7 @@ export function isGreeting(w) {
 
 export function reply(text, ctx) {
   const { faqs = [], schedule = {}, prefix = '.bot', isGroup = true, dmWithoutPrefix = true, now = new Date(),
-    timeZone = 'Africa/Lagos', ai = false, announcements = [], outlines = [] } = ctx;
+    timeZone = 'Africa/Lagos', ai = false, announcements = [], outlines = [], materials = null } = ctx;
   const query = parsePrefixed(text, prefix, !isGroup && dmWithoutPrefix);
   if (query === null) return null;
   const w = words(query);
@@ -112,6 +116,17 @@ export function reply(text, ctx) {
     if (!code) return `📄 *Course outlines*\nSend one of these and I'll send you the outline as a PDF:\n${list}`;
     if (!outlines.includes(code)) return `I don't have the ${code} outline. I have:\n${list}`;
     return { outline: code };
+  }
+  // Lecture slides by week: ".bot slides phy101 week 2", "send me chm101 notes", "phy101 week 3", "vectors slides".
+  // Asking to explain or summarise them goes to the AI instead.
+  {
+    const week = weekAsked(query), code = course ? course.replace(COURSE_RE, (m, a, cm, n) => `${a}${n}`).toUpperCase() : null;
+    const slidesWord = has('slide', 'slides', 'deck', 'decks');
+    const notesWord = has('note', 'notes', 'material', 'materials', 'pdf', 'handout');
+    const studyWord = has('explain', 'teach', 'summarise', 'summarize', 'summary', 'meaning', 'quiz', 'solve');
+    if (!studyWord && w[0] !== 'ask' && (slidesWord || (notesWord && (code || week)) || (week && code && !has('timetable', 'exam', 'test')))) {
+      return slidesReply(w, query, materials, prefix, code);
+    }
   }
   // With AI on: ".bot ask ..." and longer questions in people's own words go to the AI (it has the same data).
   if (ai && w[0] === 'ask' && w.length > 1) return { ai: query.replace(/^\s*ask\b[\s:,-]*/i, '') };

@@ -43,6 +43,7 @@ SMALL TALK (thanks, "ykb", jokes, "dey go"): reply in one short friendly line, m
 WHO YOU ARE: the class helper bot of The Department of Physics, using Claude (an AI made by Anthropic). If someone asks who made, built or programmed you, give the answer in the FAQ with id "credits" exactly as written there, including its @-tags. Otherwise don't give names or contact details.
 TIME: use today's date only to work out schedules. Never remark on the time of day, never tell people to sleep or rest, and don't mention how late it is.
 
+LECTURE SLIDES: "lecture_slides" in <class_data> has each course's Drive links: the outline folder, a folder with all its slides, and one folder per week (week number and topic). When someone asks for slides or notes for a week or a topic, give that week's link; for a whole course, give all_slides and list the weeks. A week marked "not uploaded yet" has no link: say the course rep is preparing it and give all_slides. Never make up a link.
 ASSIGNMENTS: the class's assignments are in "assignments" in <course_notes>, with what was set, the due date, how to submit and whether it is still open; newer ones may be in <latest_announcements>.
 - When asked "what assignments do we have?" or about a course's assignment: list the open ones first (course, what to do, due day + date, how to submit), then say which have passed. Compare due dates with today's date. If the due date or submission method is unknown, say so and suggest asking the course rep; never invent one.
 - Helping with an assignment that is graded or handed in: teach the concepts it needs and show a fully worked SIMILAR example with different numbers, then let them do their own. Don't give the final answers to the actual assignment questions. If a student sends their own attempt, check it: say what is right and where the mistake is, and guide them to fix it.
@@ -86,7 +87,10 @@ export function systemPrompt(data) {
   const sc = data.schedule || {};
   const classData = { weekly_timetable: sc.weekly || [], dated_events: events, faqs,
     ...(sc.no_lectures ? { no_lectures: sc.no_lectures } : {}), ...(sc.lectures_end ? { lectures_end: sc.lectures_end } : {}),
-    ...(sc.calendar ? { semester_calendar: sc.calendar } : {}), ...(pending ? { exams_pending: pending } : {}) };
+    ...(sc.calendar ? { semester_calendar: sc.calendar } : {}), ...(pending ? { exams_pending: pending } : {}),
+    ...(data.materials?.courses ? { lecture_slides: data.materials.courses.map(c => ({ course: c.code, title: c.title,
+      outline: c.outline_folder, all_slides: c.slides_folder,
+      weeks: (c.weeks || []).map(w => ({ week: w.week, topic: w.topic, ...(w.ready ? { link: w.folder } : { status: 'not uploaded yet' }) })) })) } : {}) };
   const news = (data.announcements || []).map(a => `- (${a.date}) ${a.text}`).join('\n');
   const latest = news ? `\n\n<latest_announcements>\nFrom the course rep, newest last. These override anything older in class_data.\n${news}\n</latest_announcements>` : '';
   const t = data.teaching || {};
