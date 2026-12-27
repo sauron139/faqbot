@@ -1,5 +1,6 @@
 // Lecture slides by week, from data/materials.json (built from _Admin/drive/materials.json on the Mac).
-// ".bot slides phy101 week 2" → that week's Drive folder; ".bot slides phy101" → every week of the course;
+// ".bot slides phy101 week 2" → that week's Google Slides deck (w.slides; the week folder if there is none);
+// ".bot slides phy101" → every week of the course;
 // ".bot slides" → each course's slides folder. Also understands "week two", "2nd week", "wk2" and topic words
 // ("vectors slides"). Weeks not uploaded yet (ready: false) are named but not linked.
 import { similar } from './text.js';
@@ -28,8 +29,9 @@ export function weekAsked(text) {
   return n && NUM[n[1]] ? NUM[n[1]] : null;
 }
 
+const link = w => w.slides || w.folder;   // lessons are Google Slides decks; the folder is the fallback
 const line = (code, w) => w.ready
-  ? `• *Week ${w.week}* · ${w.topic}\n  ${w.folder}`
+  ? `• *Week ${w.week}* · ${w.topic}\n  ${link(w)}`
   : `• *Week ${w.week}* · ${w.topic} _(not uploaded yet)_`;
 
 /** Topic words in the message ("vectors", "elasticity") → the matching week(s), best first. */
@@ -59,7 +61,7 @@ export function slidesReply(words, query, materials, prefix, code) {
     const w = (c.weeks || []).find(x => x.week === week);
     if (!w) return `${c.code} only has ${c.weeks.length ? `Weeks 1–${c.weeks.length}` : 'no weeks'} so far.\n📑 All ${c.code} slides: ${c.slides_folder}`;
     if (!w.ready) return `📑 *${c.code} · Week ${w.week} · ${w.topic}*\nThese slides aren't uploaded yet. The course rep is preparing them.\nAll ${c.code} slides so far: ${c.slides_folder}`;
-    return `📑 *${c.code} · Week ${w.week} · ${w.topic}*\n${w.folder}`;
+    return `📑 *${c.code} · Week ${w.week} · ${w.topic}*\n${link(w)}`;
   }
   if (c) {
     return [`📑 *${c.code} slides* (${c.title})`, `All weeks: ${c.slides_folder}`, '', ...(c.weeks || []).map(w => line(c.code, w)),
@@ -68,7 +70,7 @@ export function slidesReply(words, query, materials, prefix, code) {
   const topic = byTopic(words, courses);
   if (topic.length && (!week || topic[0].w.week === week)) {
     const { c: tc, w } = topic[0];
-    return w.ready ? `📑 *${tc.code} · Week ${w.week} · ${w.topic}*\n${w.folder}`
+    return w.ready ? `📑 *${tc.code} · Week ${w.week} · ${w.topic}*\n${link(w)}`
       : `📑 *${tc.code} · Week ${w.week} · ${w.topic}*\nThese slides aren't uploaded yet. All ${tc.code} slides so far: ${tc.slides_folder}`;
   }
   if (week) return `Which course? For example *${prefix} slides phy101 week ${week}*.\nCourses: ${courses.map(x => x.code).join(', ')}`;

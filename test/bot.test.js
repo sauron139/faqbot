@@ -112,7 +112,7 @@ test('greetings and thanks get a greeting back, not the timetable or the help me
 const materials = { courses: [
   { code: 'PHY101', title: 'General Physics I', slides_folder: 'https://d/phy101', outline_folder: 'https://d/o', weeks: [
     { week: 1, topic: 'Physical Quantities, Units and Dimensions', folder: 'https://d/p1', ready: true },
-    { week: 2, topic: 'Scalars and Vectors', folder: 'https://d/p2', ready: true }] },
+    { week: 2, topic: 'Scalars and Vectors', folder: 'https://d/p2', slides: 'https://slides/p2', ready: true }] },
   { code: 'CHM101', title: 'General Chemistry I', slides_folder: 'https://d/chm101', weeks: [
     { week: 1, topic: 'Atoms, Molecules and Chemical Reactions', folder: 'https://d/c1', ready: true },
     { week: 2, topic: 'Stoichiometry and Chemical Bonding', folder: 'https://d/c2', ready: false }] }] };
@@ -123,14 +123,14 @@ test('slides: one week of one course', () => {
     '.bot phy101 wk2', '.bot phy101 2nd week notes']) {
     const r = reply(q, sctx());
     assert.match(r, /PHY101 · Week 2 · Scalars and Vectors/, q);
-    assert.match(r, /https:\/\/d\/p2/, q);
+    assert.match(r, /https:\/\/slides\/p2/, q);            // the deck itself, not the folder
   }
 });
 
 test('slides: a whole course lists every week, and weeks not uploaded have no link', () => {
   const r = reply('.bot chm101 slides', sctx());
   assert.match(r, /https:\/\/d\/chm101/);
-  assert.match(r, /Week 1.*\n\s+https:\/\/d\/c1/);
+  assert.match(r, /Week 1.*\n\s+https:\/\/d\/c1/);                      // no deck link yet: the folder
   assert.match(r, /Week 2\* · Stoichiometry and Chemical Bonding _\(not uploaded yet\)_/);
   assert.doesNotMatch(r, /https:\/\/d\/c2/);
   assert.match(reply('.bot send me all the chm101 notes', sctx()), /https:\/\/d\/chm101/);
@@ -141,7 +141,7 @@ test('slides: a week not uploaded yet, a week that does not exist, no course, to
   assert.match(reply('.bot phy101 week 9 slides', sctx()), /only has Weeks 1–2/);
   assert.match(reply('.bot week 2 slides', sctx()), /Which course\?/);
   assert.match(reply('.bot slides', sctx()), /PHY101.*\n\s+https:\/\/d\/phy101[\s\S]*CHM101/);
-  assert.match(reply('.bot vectors slides', sctx()), /https:\/\/d\/p2/);
+  assert.match(reply('.bot vectors slides', sctx()), /https:\/\/slides\/p2/);
   assert.match(reply('.bot slides mth101', sctx()), /don't have slides for MTH101/);
 });
 

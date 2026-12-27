@@ -90,7 +90,7 @@ export function systemPrompt(data) {
     ...(sc.calendar ? { semester_calendar: sc.calendar } : {}), ...(pending ? { exams_pending: pending } : {}),
     ...(data.materials?.courses ? { lecture_slides: data.materials.courses.map(c => ({ course: c.code, title: c.title,
       outline: c.outline_folder, all_slides: c.slides_folder,
-      weeks: (c.weeks || []).map(w => ({ week: w.week, topic: w.topic, ...(w.ready ? { link: w.folder } : { status: 'not uploaded yet' }) })) })) } : {}) };
+      weeks: (c.weeks || []).map(w => ({ week: w.week, topic: w.topic, ...(w.ready ? { link: w.slides || w.folder } : { status: 'not uploaded yet' }) })) })) } : {}) };
   const news = (data.announcements || []).map(a => `- (${a.date}) ${a.text}`).join('\n');
   const latest = news ? `\n\n<latest_announcements>\nFrom the course rep, newest last. These override anything older in class_data.\n${news}\n</latest_announcements>` : '';
   const t = data.teaching || {};
