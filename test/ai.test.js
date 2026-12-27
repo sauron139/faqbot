@@ -250,3 +250,16 @@ test('fallbackSlides: added only when the AI could not answer', async () => {
   const broke = makeAi({ client: fakeClient(() => { const e = new Error('Your credit balance is too low'); e.status = 402; throw e; }), log: quiet });
   assert.match(await broke.ask(q, { data, chat: 'c', sender: 'p', now: t, fallbackSlides: slides }), /paused[\s\S]*slides\/vec/);
 });
+
+test('topicSlides: note + slides; during an outage only the slides, never a materials search on the note request', async () => {
+  const slides = '📑 *PHY101 · Week 2 · Scalars and Vectors*\nhttps://slides/vec';
+  const q = 'Give me a short study note on: vectors. Explain what it is and why, the key formula or facts, and one quick example.';
+  const t = new Date('2030-01-10T10:00:00Z');
+  const ok = makeAi({ client: fakeClient(), log: quiet });
+  assert.equal(await ok.ask(q, { data, chat: 'c', sender: 'p', now: t, topicSlides: slides }), `Answer.\n\n${slides}`);
+  const broke = makeAi({ client: fakeClient(() => { const e = new Error('Your credit balance is too low'); e.status = 400; throw e; }), log: quiet });
+  for (let i = 0; i < 2; i++) {                            // the failing call, then the paused period
+    assert.equal(await broke.ask(q, { data, chat: 'c', sender: 'p', now: t, topicSlides: slides }),
+      `⚠️ *AI notes are paused for now.* Here are the lecture slides on it:\n\n${slides}`);
+  }
+});

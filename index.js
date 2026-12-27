@@ -282,10 +282,9 @@ async function startBot() {
         if (!answer || !guard.allow(chat, normalise(query))) continue;
         if (typeof answer === 'object') {                     // a question for the AI
           await sock.sendPresenceUpdate('composing', chat).catch(() => {});
-          const slides = answer.slides;                       // a bare topic: the note, then that topic's slides
           answer = await ai.ask(answer.ai, { data, chat, sender: msg.key.participant || chat, keepHistory: true,
-            unlimited: !!isAdmin, admin: !!isAdmin && !isGroup, fallbackSlides: answer.fallbackSlides });
-          if (slides) answer = `${answer}\n\n${slides}`;
+            unlimited: !!isAdmin, admin: !!isAdmin && !isGroup, fallbackSlides: answer.fallbackSlides,
+            topicSlides: answer.slides });                    // a bare topic: the note, then that topic's slides
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
         }
         // In a group, tag the person who asked. Any "@<number>" in the answer (e.g. the credits FAQ) becomes a real tag.

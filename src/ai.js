@@ -158,6 +158,13 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
     async ask(question, opts = {}) {
       const text = await this.answer(question, opts);
       const real = answered.delete(text);                  // true only for a real AI answer
+      // A bare topic (".bot vectors"): the note, then its slides. If the AI couldn't write the note, just the slides:
+      // the outage reply would search the materials with our note request, not the student's words.
+      if (opts.topicSlides) {
+        if (real) return `${text}\n\n${opts.topicSlides}`;
+        if (outage) return `⚠️ *AI notes are paused for now.* Here are the lecture slides on it:\n\n${opts.topicSlides}`;
+        return `${text}\n\n📑 Meanwhile, the lecture slides on this topic:\n${opts.topicSlides}`;
+      }
       // When the AI can't answer (outage, daily limit, busy, error), a question on a topic still gets its slides.
       return opts.fallbackSlides && !real ? `${text}\n\n📑 Meanwhile, the lecture slides on this topic:\n${opts.fallbackSlides}` : text;
     },
