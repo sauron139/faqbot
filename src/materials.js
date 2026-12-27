@@ -37,7 +37,7 @@ const line = (code, w) => w.ready
 
 // Topic search: each week has "keywords" (phrases from its slide headings, e.g. "hookes law", "venn diagram").
 // The week whose longest matching phrase is longest wins; ties (e.g. "stress": PHY103 and GST111) are all shown.
-const FILLER = new Set(['slide', 'slides', 'deck', 'decks', 'note', 'notes', 'material', 'materials', 'pdf', 'handout', 'lecture', 'lectures',
+const FILLER = new Set(['what', 'whats', 'meaning', 'define', 'definition', 'slide', 'slides', 'deck', 'decks', 'note', 'notes', 'material', 'materials', 'pdf', 'handout', 'lecture', 'lectures',
   'send', 'me', 'us', 'the', 'a', 'an', 'on', 'for', 'of', 'about', 'please', 'pls', 'plz', 'abeg', 'give', 'get', 'share', 'i', 'we', 'want',
   'need', 'can', 'could', 'you', 'have', 'has', 'do', 'any', 'some', 'with', 'topic', 'topics', 'week', 'wk', 'bot', 'is', 'are', 'there',
   'where', 'what', 'which', 'find', 'see', 'show', 'link', 'all', 'and', 'to', 'in', 'my', 'our', 'that', 'this', 'it', 'one', 'course', 'hi', 'hello']);
@@ -65,6 +65,19 @@ export function topicMatches(query, materials, code) {
   if (!scored.length) return [];
   const top = Math.floor(scored[0].score / 10);
   return scored.filter(x => Math.floor(x.score / 10) === top).slice(0, 4);
+}
+
+/**
+ * A message that is only a topic (".bot vectors", ".bot hooke's law", ".bot what is osmosis"): its matching weeks, else [].
+ * Every topic word must belong to the matched week's keywords, so ".bot newton's first law homework" is not one.
+ */
+export function bareTopic(query, materials, code, avoid = new Set()) {
+  const asked = topicWords(query);
+  if (!asked.length || asked.length > 5 || asked.some(t => avoid.has(t))) return [];
+  const found = topicMatches(query, materials, code);
+  if (!found.length) return [];
+  const keyWords = new Set(found.flatMap(({ w }) => (w.keywords || []).flatMap(k => tokens(k).map(stem))));
+  return asked.every(t => wordHit([...keyWords], stem(t))) ? found : [];
 }
 
 /** Words left once course codes, weeks and filler are removed: the topic someone asked about. */

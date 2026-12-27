@@ -238,3 +238,15 @@ test('offline answers prefer explanations over practice questions, and join brok
   assert.match(offlineAnswer('explain surface tension', { faqs: [], library: { search: () => [practice] } }), /practice set/);
   assert.equal(clip('One sentence here. Two. ' + 'x'.repeat(50), 30), 'One sentence here. Two.');
 });
+
+test('fallbackSlides: added only when the AI could not answer', async () => {
+  const slides = '📑 *PHY101 · Week 2 · Scalars and Vectors*\nhttps://slides/vec';
+  const ai = makeAi({ client: fakeClient(), log: quiet, dailyLimit: 1 });
+  const t = new Date('2030-01-10T10:00:00Z');
+  const q = 'explain how vectors are resolved please';
+  assert.equal(await ai.ask(q, { data, chat: 'c', sender: 'p', now: t, fallbackSlides: slides }), 'Answer.');
+  const limited = await ai.ask(q, { data, chat: 'c', sender: 'p', now: t, fallbackSlides: slides });
+  assert.match(limited, /used your 1 AI questions[\s\S]*Meanwhile, the lecture slides on this topic:\n📑 \*PHY101/);
+  const broke = makeAi({ client: fakeClient(() => { const e = new Error('Your credit balance is too low'); e.status = 402; throw e; }), log: quiet });
+  assert.match(await broke.ask(q, { data, chat: 'c', sender: 'p', now: t, fallbackSlides: slides }), /paused[\s\S]*slides\/vec/);
+});

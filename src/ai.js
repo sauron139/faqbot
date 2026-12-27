@@ -146,6 +146,7 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
     return mins >= 120 ? `in about ${Math.round(mins / 60)} hours` : `in ${mins} minutes`;
   }
 
+  const answered = new Set();                              // replies that came from the model (see ask)
   return {
     model,
     stats: () => ({ ...today, dailyLimit, dailyTotal, outage }),
@@ -154,7 +155,13 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
      * @param {object} opts { data, chat, sender, keepHistory, unlimited, now }
      * @returns {Promise<string>} the reply text (always something to send)
      */
-    async ask(question, { data, chat, sender, keepHistory = false, unlimited = false, admin = false, now = new Date() }) {
+    async ask(question, opts = {}) {
+      const text = await this.answer(question, opts);
+      const real = answered.delete(text);                  // true only for a real AI answer
+      // When the AI can't answer (outage, daily limit, busy, error), a question on a topic still gets its slides.
+      return opts.fallbackSlides && !real ? `${text}\n\n📑 Meanwhile, the lecture slides on this topic:\n${opts.fallbackSlides}` : text;
+    },
+    async answer(question, { data, chat, sender, keepHistory = false, unlimited = false, admin = false, now = new Date() }) {
       if (outage && now < outage.until) return offlineAnswer(question, data, { prefix });
       const small = question.trim().split(/\s+/).length <= smallWords;
       const ok = allowance(sender || chat, unlimited, small, now);
@@ -207,7 +214,9 @@ export function makeAi({ apiKey = process.env.ANTHROPIC_API_KEY, client = null, 
         if (keepHistory && !fellBack) {
           histories.set(key, { at: now, system, messages: [...messages, { role: 'assistant', content: response.content }] });
         } else histories.delete(key);
-        return response.stop_reason === 'max_tokens' ? `${text}\n\n_(cut short: ask a narrower question for the rest)_` : text;
+        const out = response.stop_reason === 'max_tokens' ? `${text}\n\n_(cut short: ask a narrower question for the rest)_` : text;
+        answered.add(out);
+        return out;
       } catch (e) {
         const status = e instanceof Anthropic.APIError ? e.status : undefined;
         log.error(`[ai] request failed${status ? ` (HTTP ${status})` : ''}: ${e.message}`);

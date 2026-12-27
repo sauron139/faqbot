@@ -1,7 +1,7 @@
 // Turns a message into a reply. Schedule questions (timetable, exams, what's next) are answered from
 // schedule.json; everything else from faqs.json. Returns null when the bot should stay quiet.
 import { newsText } from './announcements.js';
-import { slidesReply, weekAsked, topicMatches } from './materials.js';
+import { slidesReply, weekAsked, topicMatches, bareTopic } from './materials.js';
 import { bestFaq } from './matcher.js';
 import { DAYS, addDays, courseSlots, formatDay, formatEvents, localToday, prettyDate, upcoming } from './schedule.js';
 import { similar, words } from './text.js';
@@ -24,7 +24,7 @@ function helpText(prefix, faqs, outlines = []) {
     `• *${prefix} exams*, *${prefix} phy103 exam*`,
     `• *${prefix} next* (tests, deadlines and exams coming up), *${prefix} news* (latest announcements)`,
     `• *${prefix} phy101* (when and where a course holds)`,
-    `• *${prefix} vectors slides* (slides on a topic), *${prefix} slides phy101* (all of a course)`,
+    `• *${prefix} vectors* (a short note + the slides), *${prefix} vectors slides* (just the slides), *${prefix} slides phy101* (a whole course)`,
     topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : '',
     ...outlineLines(prefix, outlines)].filter(Boolean).join('\n');
 }
@@ -45,7 +45,8 @@ function guideText(prefix, ai, outlines = []) {
     `• *${prefix} next*: tests, deadlines and exams coming up`,
     `• *${prefix} mth101*: when and where a course holds`,
     ...(outlines.length ? outlineLines(prefix, outlines) : [`• *${prefix} outline phy101*: a course outline (PDF)`]),
-    `• *${prefix} vectors slides*: the slides on a topic (any topic: "venn diagram slides", "osmosis notes")`,
+    `• *${prefix} vectors*: a short note on a topic with its lecture slides (any topic: osmosis, hooke's law, venn diagram)`,
+    `• *${prefix} vectors slides*: just the slides on a topic`,
     `• *${prefix} slides phy101*: every topic's slides for a course (or *${prefix} slides phy101 week 2*)`,
     `• *${prefix} notes*: the class Drive folder`,
     `• *${prefix} cbt*: practise past questions`,
@@ -92,7 +93,7 @@ export function isGreeting(w) {
   return w.length > 0 && w.length <= 6 && w.some(x => GREET_CORE.has(x)) && w.every(x => GREET_OK.has(x));
 }
 
-export function reply(text, ctx) {
+function answerFor(text, ctx) {
   const { faqs = [], schedule = {}, prefix = '.bot', isGroup = true, dmWithoutPrefix = true, now = new Date(),
     timeZone = 'Africa/Lagos', ai = false, announcements = [], outlines = [], materials = null } = ctx;
   const query = parsePrefixed(text, prefix, !isGroup && dmWithoutPrefix);
@@ -127,6 +128,17 @@ export function reply(text, ctx) {
     if (!studyWord && w[0] !== 'ask' && (slidesWord || (notesWord && (code || week || topicMatches(query, materials, code).length))
       || (week && code && !has('timetable', 'exam', 'test')))) {
       return slidesReply(w, query, materials, prefix, code);
+    }
+  }
+  // Just a topic (".bot vectors", ".bot osmosis", ".bot what is hooke's law"): a short note from the AI with that topic's
+  // slides under it; with the AI off, the slides alone. FAQ words (e.g. "units" = course units) keep their FAQ answer.
+  {
+    const code = course ? course.replace(COURSE_RE, (m, a, cm, n) => `${a}${n}`).toUpperCase() : null;
+    const faqWords = new Set(faqs.flatMap(f => f.keywords || []).map(k => String(k).toLowerCase()));
+    if (w[0] !== 'ask' && bareTopic(query, materials, code, faqWords).length) {
+      const slides = slidesReply(w, query, materials, prefix, code);
+      return ai ? { ai: `Give me a short study note on: ${query}. Explain what it is and why, the key formula or facts, and one quick example. `
+        + `(The lecture slides link is added under your answer, so don't list links.)`, slides } : slides;
     }
   }
   // With AI on: ".bot ask ..." and longer questions in people's own words go to the AI (it has the same data).
@@ -179,6 +191,25 @@ export function reply(text, ctx) {
   const fallback = faqs.find(f => f.id === 'fallback');
   const base = fallback ? fallback.answer : "Sorry, I don't know that one yet. Please ask the course rep.";
   return `${base}\n\nType *${prefix} help* to see what I can answer.`;
+}
+
+/**
+ * The bot's answer to one message. On top of answerFor: when a question names a topic we have slides for, those
+ * slides are the backup answer. With the AI off they replace "I don't know"; with it on they ride along as
+ * `fallbackSlides`, which ai.ask adds whenever it can't answer (outage, daily limit, error).
+ */
+export function reply(text, ctx) {
+  const r = answerFor(text, ctx);
+  const { prefix = '.bot', isGroup = true, dmWithoutPrefix = true, materials = null, faqs = [] } = ctx;
+  if (!materials?.courses || !r) return r;
+  const unknown = typeof r === 'string' && r.startsWith((faqs.find(f => f.id === 'fallback') || {}).answer || "Sorry, I don't know that one yet.");
+  if (!unknown && !(typeof r === 'object' && r.ai && !r.slides)) return r;
+  const query = parsePrefixed(text, prefix, !isGroup && dmWithoutPrefix);
+  const found = query ? topicMatches(query, materials, null) : [];
+  if (!found.length || found.length > 2) return r;
+  const slides = slidesReply(words(query), query, materials, prefix, null);
+  if (typeof slides !== 'string' || !slides.startsWith('📑')) return r;
+  return unknown ? `I can't explain topics right now, but here are the lecture slides on it:\n\n${slides}` : { ...r, fallbackSlides: slides };
 }
 
 export { prettyDate };

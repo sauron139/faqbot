@@ -175,11 +175,28 @@ test('slides by topic: the longer phrase wins, ties list every course, gaps are 
   assert.match(reply('.bot induction slides', tctx()), /aren't uploaded yet/);
   const none = reply('.bot slides for photosynthesis', tctx());
   assert.match(none, /couldn't find slides on \*photosynthesis\*/); assert.match(none, /PHY101\*: Scalars and Vectors; Kinematics/);
-  assert.deepEqual(reply('.bot explain vectors', tctx()), { ai: 'explain vectors' });   // teaching still goes to the AI
+  assert.equal(reply('.bot explain vectors', tctx()).ai, 'explain vectors');          // teaching still goes to the AI
 });
 
 test('slides: study questions and timetable questions are not slide requests', () => {
-  assert.deepEqual(reply('.bot explain the phy101 week 2 slides on vectors', sctx()), { ai: 'explain the phy101 week 2 slides on vectors' });
+  assert.equal(reply('.bot explain the phy101 week 2 slides on vectors', sctx()).ai, 'explain the phy101 week 2 slides on vectors');
   assert.doesNotMatch(String(reply('.bot phy101', sctx())), /Week 2 ·/);           // still the course's timetable
   assert.doesNotMatch(String(reply('.bot phy101 exam', sctx())), /slides/i);
+});
+
+test('a bare topic: a note from the AI with the slides under it; the slides alone with the AI off', () => {
+  const on = (q) => reply(`.bot ${q}`, ctx('2026-12-27T10:00:00Z', { materials: tmaterials, ai: true }));
+  const off = (q) => reply(`.bot ${q}`, ctx('2026-12-27T10:00:00Z', { materials: tmaterials, ai: false }));
+  for (const q of ['vectors', "hooke's law", 'what is hookes law']) {
+    const r = on(q);
+    assert.match(r.ai, /short study note on/, q);
+    assert.match(r.slides, /https:\/\/slides\/(vec|ela)\b/, q);
+    assert.match(off(q), /^📑 \*PHY10[13] · Week \d/, q);
+  }
+  assert.match(on('stress').slides, /more than one course/);
+  // AI off, a teaching question on a topic: the slides instead of "I don't know"
+  assert.match(off('explain vectors'), /can't explain topics right now[\s\S]*slides\/vec/);
+  // AI on, a teaching question: the slides go along as a backup for when the AI can't answer
+  assert.match(on('explain how vectors are resolved into components please').fallbackSlides, /slides\/vec/);
+  assert.equal(on('explain terminal velocity simply please').fallbackSlides, undefined);   // no slides on that topic
 });
