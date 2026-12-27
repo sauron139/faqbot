@@ -145,6 +145,39 @@ test('slides: a week not uploaded yet, a week that does not exist, no course, to
   assert.match(reply('.bot slides mth101', sctx()), /don't have slides for MTH101/);
 });
 
+// ---------- slides by topic (each week's "keywords") ----------
+const tmaterials = { courses: [
+  { code: 'PHY101', title: 'General Physics I', slides_folder: 'https://d/phy101', weeks: [
+    { week: 2, topic: 'Scalars and Vectors', folder: 'https://d/p2', slides: 'https://slides/vec', ready: true, keywords: ['vectors', 'resultant', 'dot product'] },
+    { week: 3, topic: 'Kinematics', folder: 'https://d/p3', slides: 'https://slides/kin', ready: true, keywords: ['kinematics', 'projectile motion', 'free fall'] },
+    { week: 4, topic: "Dynamics (Newton's Laws of Motion)", folder: 'https://d/p4', slides: 'https://slides/dyn', ready: true, keywords: ['newtons laws', 'laws of motion', 'friction'] }] },
+  { code: 'PHY103', title: 'General Physics III', slides_folder: 'https://d/phy103', weeks: [
+    { week: 1, topic: 'Elasticity', folder: 'https://d/e1', slides: 'https://slides/ela', ready: true, keywords: ['elasticity', 'hookes law', 'young modulus', 'stress', 'strain'] }] },
+  { code: 'MTH101', title: 'Elementary Mathematics I', slides_folder: 'https://d/mth101', weeks: [
+    { week: 2, topic: 'Real Numbers', folder: 'https://d/m2', slides: 'https://slides/real', ready: true, keywords: ['surds', 'modulus', 'absolute value'] },
+    { week: 3, topic: 'Mathematical Induction', folder: 'https://d/m3', slides: 'https://slides/ind', ready: false, keywords: ['induction'] }] },
+  { code: 'GST111', title: 'Communication in English', slides_folder: 'https://d/gst111', weeks: [
+    { week: 1, topic: 'Sounds and Sound Patterns', folder: 'https://d/g1', slides: 'https://slides/snd', ready: true, keywords: ['stress', 'word stress', 'intonation'] }] }] };
+const tctx = () => ctx('2026-12-27T10:00:00Z', { materials: tmaterials, ai: true });
+
+test('slides by topic: keywords inside a week, apostrophes, plurals, typos, notes', () => {
+  const cases = { 'vector slides': 'vec', "hooke's law slides": 'ela', 'hookes law notes': 'ela', 'slides on projectile motion': 'kin',
+    'newton laws slides': 'dyn', 'elastcity slides': 'ela', 'send me notes on vectors': 'vec', 'phy101 friction slides': 'dyn' };
+  for (const [q, deck] of Object.entries(cases)) assert.match(reply(`.bot ${q}`, tctx()), new RegExp(`https://slides/${deck}\\b`), q);
+});
+
+test('slides by topic: the longer phrase wins, ties list every course, gaps are said plainly', () => {
+  const ym = reply('.bot young modulus slides', tctx());
+  assert.match(ym, /slides\/ela/); assert.doesNotMatch(ym, /slides\/real/);           // not maths "modulus"
+  assert.match(reply('.bot word stress slides', tctx()), /^📑 \*GST111/);
+  const both = reply('.bot stress slides', tctx());
+  assert.match(both, /more than one course/); assert.match(both, /slides\/ela/); assert.match(both, /slides\/snd/);
+  assert.match(reply('.bot induction slides', tctx()), /aren't uploaded yet/);
+  const none = reply('.bot slides for photosynthesis', tctx());
+  assert.match(none, /couldn't find slides on \*photosynthesis\*/); assert.match(none, /PHY101\*: Scalars and Vectors; Kinematics/);
+  assert.deepEqual(reply('.bot explain vectors', tctx()), { ai: 'explain vectors' });   // teaching still goes to the AI
+});
+
 test('slides: study questions and timetable questions are not slide requests', () => {
   assert.deepEqual(reply('.bot explain the phy101 week 2 slides on vectors', sctx()), { ai: 'explain the phy101 week 2 slides on vectors' });
   assert.doesNotMatch(String(reply('.bot phy101', sctx())), /Week 2 ·/);           // still the course's timetable

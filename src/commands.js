@@ -1,7 +1,7 @@
 // Turns a message into a reply. Schedule questions (timetable, exams, what's next) are answered from
 // schedule.json; everything else from faqs.json. Returns null when the bot should stay quiet.
 import { newsText } from './announcements.js';
-import { slidesReply, weekAsked } from './materials.js';
+import { slidesReply, weekAsked, topicMatches } from './materials.js';
 import { bestFaq } from './matcher.js';
 import { DAYS, addDays, courseSlots, formatDay, formatEvents, localToday, prettyDate, upcoming } from './schedule.js';
 import { similar, words } from './text.js';
@@ -24,7 +24,7 @@ function helpText(prefix, faqs, outlines = []) {
     `• *${prefix} exams*, *${prefix} phy103 exam*`,
     `• *${prefix} next* (tests, deadlines and exams coming up), *${prefix} news* (latest announcements)`,
     `• *${prefix} phy101* (when and where a course holds)`,
-    `• *${prefix} slides phy101* (all weeks), *${prefix} slides phy101 week 2* (one week)`,
+    `• *${prefix} vectors slides* (slides on a topic), *${prefix} slides phy101* (all of a course)`,
     topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : '',
     ...outlineLines(prefix, outlines)].filter(Boolean).join('\n');
 }
@@ -45,8 +45,8 @@ function guideText(prefix, ai, outlines = []) {
     `• *${prefix} next*: tests, deadlines and exams coming up`,
     `• *${prefix} mth101*: when and where a course holds`,
     ...(outlines.length ? outlineLines(prefix, outlines) : [`• *${prefix} outline phy101*: a course outline (PDF)`]),
-    `• *${prefix} slides phy101*: every week's slides for a course`,
-    `• *${prefix} slides phy101 week 2*: just one week's slides`,
+    `• *${prefix} vectors slides*: the slides on a topic (any topic: "venn diagram slides", "osmosis notes")`,
+    `• *${prefix} slides phy101*: every topic's slides for a course (or *${prefix} slides phy101 week 2*)`,
     `• *${prefix} notes*: the class Drive folder`,
     `• *${prefix} cbt*: practise past questions`,
     ``,
@@ -117,14 +117,15 @@ export function reply(text, ctx) {
     if (!outlines.includes(code)) return `I don't have the ${code} outline. I have:\n${list}`;
     return { outline: code };
   }
-  // Lecture slides by week: ".bot slides phy101 week 2", "send me chm101 notes", "phy101 week 3", "vectors slides".
+  // Lecture slides by topic or week: ".bot vectors slides", "hooke's law notes", ".bot slides phy101 week 2", "send me chm101 notes".
   // Asking to explain or summarise them goes to the AI instead.
   {
     const week = weekAsked(query), code = course ? course.replace(COURSE_RE, (m, a, cm, n) => `${a}${n}`).toUpperCase() : null;
     const slidesWord = has('slide', 'slides', 'deck', 'decks');
     const notesWord = has('note', 'notes', 'material', 'materials', 'pdf', 'handout');
     const studyWord = has('explain', 'teach', 'summarise', 'summarize', 'summary', 'meaning', 'quiz', 'solve');
-    if (!studyWord && w[0] !== 'ask' && (slidesWord || (notesWord && (code || week)) || (week && code && !has('timetable', 'exam', 'test')))) {
+    if (!studyWord && w[0] !== 'ask' && (slidesWord || (notesWord && (code || week || topicMatches(query, materials, code).length))
+      || (week && code && !has('timetable', 'exam', 'test')))) {
       return slidesReply(w, query, materials, prefix, code);
     }
   }

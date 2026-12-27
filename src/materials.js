@@ -1,4 +1,5 @@
 // Lecture slides by week, from data/materials.json (built from _Admin/drive/materials.json on the Mac).
+// Topic first: ".bot vectors slides", ".bot hooke's law notes" → the deck for that topic (see topicMatches).
 // ".bot slides phy101 week 2" → that week's Google Slides deck (w.slides; the week folder if there is none);
 // ".bot slides phy101" → every week of the course;
 // ".bot slides" → each course's slides folder. Also understands "week two", "2nd week", "wk2" and topic words
@@ -34,15 +35,41 @@ const line = (code, w) => w.ready
   ? `• *Week ${w.week}* · ${w.topic}\n  ${link(w)}`
   : `• *Week ${w.week}* · ${w.topic} _(not uploaded yet)_`;
 
-/** Topic words in the message ("vectors", "elasticity") → the matching week(s), best first. */
-function byTopic(words, courses) {
-  const hits = [];
-  for (const c of courses) for (const w of c.weeks || []) {
-    const keys = w.topic.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(k => k.length > 3 && !STOP.has(k));
-    const score = keys.filter(k => words.some(x => x.length > 3 && (similar(x, k) || similar(x, k.replace(/s$/, ''))))).length;
-    if (score) hits.push({ c, w, score });
+// Topic search: each week has "keywords" (phrases from its slide headings, e.g. "hookes law", "venn diagram").
+// The week whose longest matching phrase is longest wins; ties (e.g. "stress": PHY103 and GST111) are all shown.
+const FILLER = new Set(['slide', 'slides', 'deck', 'decks', 'note', 'notes', 'material', 'materials', 'pdf', 'handout', 'lecture', 'lectures',
+  'send', 'me', 'us', 'the', 'a', 'an', 'on', 'for', 'of', 'about', 'please', 'pls', 'plz', 'abeg', 'give', 'get', 'share', 'i', 'we', 'want',
+  'need', 'can', 'could', 'you', 'have', 'has', 'do', 'any', 'some', 'with', 'topic', 'topics', 'week', 'wk', 'bot', 'is', 'are', 'there',
+  'where', 'what', 'which', 'find', 'see', 'show', 'link', 'all', 'and', 'to', 'in', 'my', 'our', 'that', 'this', 'it', 'one', 'course', 'hi', 'hello']);
+const stem = w => { w = w.toLowerCase().replace(/['’]/g, ''); return w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w; };
+const tokens = t => t.toLowerCase().replace(/['’]s\b/g, '').replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+const wordHit = (msg, k) => msg.some(m => m === k || (Math.min(m.length, k.length) >= 6 && m.slice(0, 2) === k.slice(0, 2) && similar(m, k)));  // typos only, not "induction" → "reduction"
+const titleKeys = w => w.topic.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(k => k.length > 3 && !STOP.has(k));
+
+/** The weeks that best match the topic words in a message (best first; several only when they tie). */
+export function topicMatches(query, materials, code) {
+  const msg = tokens(query).map(stem);
+  const scored = [];
+  for (const c of materials?.courses || []) {
+    if (code && c.code !== code) continue;
+    for (const w of c.weeks || []) {
+      let best = 0, hits = 0;
+      for (const kw of (w.keywords && w.keywords.length ? w.keywords : titleKeys(w))) {
+        const ks = tokens(kw).map(stem);
+        if (ks.length && ks.every(k => wordHit(msg, k))) { best = Math.max(best, ks.length); hits++; }
+      }
+      if (best) scored.push({ c, w, score: best * 10 + Math.min(hits, 9) });
+    }
   }
-  return hits.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) => b.score - a.score);
+  if (!scored.length) return [];
+  const top = Math.floor(scored[0].score / 10);
+  return scored.filter(x => Math.floor(x.score / 10) === top).slice(0, 4);
+}
+
+/** Words left once course codes, weeks and filler are removed: the topic someone asked about. */
+function topicWords(query) {
+  return tokens(query).filter(t => !FILLER.has(t) && !/\d/.test(t) && !/^(phy|chm|mth|bio|cos|gst|cm)$/.test(t) && !NUM[t]);
 }
 
 /**
@@ -63,17 +90,35 @@ export function slidesReply(words, query, materials, prefix, code) {
     if (!w.ready) return `📑 *${c.code} · Week ${w.week} · ${w.topic}*\nThese slides aren't uploaded yet. The course rep is preparing them.\nAll ${c.code} slides so far: ${c.slides_folder}`;
     return `📑 *${c.code} · Week ${w.week} · ${w.topic}*\n${link(w)}`;
   }
+  if (c && !week) {
+    const inCourse = topicMatches(query, materials, c.code);
+    if (inCourse.length === 1 && topicWords(query).length) {
+      const w = inCourse[0].w;
+      return w.ready ? `📑 *${c.code} · Week ${w.week} · ${w.topic}*\n${link(w)}`
+        : `📑 *${c.code} · Week ${w.week} · ${w.topic}*\nThese slides aren't uploaded yet. All ${c.code} slides so far: ${c.slides_folder}`;
+    }
+  }
   if (c) {
     return [`📑 *${c.code} slides* (${c.title})`, `All weeks: ${c.slides_folder}`, '', ...(c.weeks || []).map(w => line(c.code, w)),
-      '', `Just one week? Send *${prefix} slides ${c.code.toLowerCase()} week ${Math.min(2, (c.weeks || []).length || 1)}*.`].join('\n');
+      '', `Just one topic? Send the topic with "slides", e.g. *${prefix} ${(((c.weeks || []).find(w => w.ready) || {}).keywords || ['vectors'])[0]} slides*.`].join('\n');
   }
-  const topic = byTopic(words, courses);
-  if (topic.length && (!week || topic[0].w.week === week)) {
-    const { c: tc, w } = topic[0];
+  const found = topicMatches(query, materials, null).filter(x => !week || x.w.week === week);
+  if (found.length === 1) {
+    const { c: tc, w } = found[0];
     return w.ready ? `📑 *${tc.code} · Week ${w.week} · ${w.topic}*\n${link(w)}`
       : `📑 *${tc.code} · Week ${w.week} · ${w.topic}*\nThese slides aren't uploaded yet. All ${tc.code} slides so far: ${tc.slides_folder}`;
   }
+  if (found.length > 1) {
+    return ['📑 That topic is in more than one course:', ...found.map(({ c: tc, w }) => w.ready
+      ? `• *${tc.code} · Week ${w.week}* · ${w.topic}\n  ${link(w)}` : `• *${tc.code} · Week ${w.week}* · ${w.topic} _(not uploaded yet)_`)].join('\n');
+  }
+  const asked = topicWords(query);
+  if (asked.length && !week) {
+    return [`I couldn't find slides on *${asked.join(' ')}*. It may not have been taught yet. Topics with slides so far:`,
+      ...courses.map(x => `• *${x.code}*: ${(x.weeks || []).filter(w => w.ready).map(w => w.topic).join('; ') || 'none yet'}`), '',
+      `Send e.g. *${prefix} vectors slides* or *${prefix} hooke's law slides*.`].join('\n');
+  }
   if (week) return `Which course? For example *${prefix} slides phy101 week ${week}*.\nCourses: ${courses.map(x => x.code).join(', ')}`;
   return ['📑 *Lecture slides, by course*', ...courses.map(x => `• *${x.code}* · ${x.title}\n  ${x.slides_folder}`), '',
-    `For one week, send e.g. *${prefix} slides phy101 week 2*.`].join('\n');
+    `For one topic, send e.g. *${prefix} vectors slides* or *${prefix} venn diagram slides*.`].join('\n');
 }
