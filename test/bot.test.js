@@ -200,3 +200,11 @@ test('a bare topic: a note from the AI with the slides under it; the slides alon
   assert.match(on('explain how vectors are resolved into components please').fallbackSlides, /slides\/vec/);
   assert.equal(on('explain terminal velocity simply please').fallbackSlides, undefined);   // no slides on that topic
 });
+
+test('a topic in two lessons of the same course says "more than one lesson"', () => {
+  const m = { courses: [{ code: 'BIO101', title: 'General Biology I', course_folder: 'f', slides_folder: 's', weeks: [
+    { week: 3, topic: 'Classification', ready: true, slides: 'https://slides/b3', keywords: ['characteristics of life'] },
+    { week: 5, topic: 'Concepts of Biology', ready: true, slides: 'https://slides/b5', keywords: ['characteristics of life'] }] }] };
+  const r = reply('.bot characteristics of life slides', ctx('2026-12-27T10:00:00Z', { materials: m }));
+  assert.match(r, /more than one lesson/); assert.match(r, /slides\/b3/); assert.match(r, /slides\/b5/);
+});

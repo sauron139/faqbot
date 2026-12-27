@@ -122,7 +122,8 @@ export function slidesReply(words, query, materials, prefix, code) {
       : `📑 *${tc.code} · Week ${w.week} · ${w.topic}*\nThese slides aren't uploaded yet. All ${tc.code} slides so far: ${tc.slides_folder}`;
   }
   if (found.length > 1) {
-    return ['📑 That topic is in more than one course:', ...found.map(({ c: tc, w }) => w.ready
+    const where = new Set(found.map(({ c: tc }) => tc.code)).size > 1 ? 'more than one course' : 'more than one lesson';
+    return [`📑 That topic is in ${where}:`, ...found.map(({ c: tc, w }) => w.ready
       ? `• *${tc.code} · Week ${w.week}* · ${w.topic}\n  ${link(w)}` : `• *${tc.code} · Week ${w.week}* · ${w.topic} _(not uploaded yet)_`)].join('\n');
   }
   const asked = topicWords(query);
