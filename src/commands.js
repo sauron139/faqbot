@@ -1,6 +1,7 @@
 // Turns a message into a reply. Schedule questions (timetable, exams, what's next) are answered from
 // schedule.json; everything else from faqs.json. Returns null when the bot should stay quiet.
 import { newsText } from './announcements.js';
+import { lecturerReply } from './lecturers.js';
 import { slidesReply, weekAsked, topicMatches, bareTopic } from './materials.js';
 import { bestFaq } from './matcher.js';
 import { DAYS, addDays, courseSlots, formatDay, formatEvents, localToday, prettyDate, upcoming } from './schedule.js';
@@ -23,7 +24,7 @@ function helpText(prefix, faqs, outlines = []) {
     `• *${prefix} timetable* (today), *${prefix} tomorrow*, *${prefix} monday*`,
     `• *${prefix} exams*, *${prefix} phy103 exam*`,
     `• *${prefix} next* (tests, deadlines and exams coming up), *${prefix} news* (latest announcements)`,
-    `• *${prefix} phy101* (when and where a course holds)`,
+    `• *${prefix} phy101* (when and where a course holds), *${prefix} phy101 lecturer* (who takes it)`,
     `• *${prefix} vectors* (a short note + the slides), *${prefix} vectors slides* (just the slides), *${prefix} slides phy101* (a whole course)`,
     topics.length ? `• Also: ${topics.slice(0, 12).map(t => `*${t}*`).join(', ')}` : '',
     ...outlineLines(prefix, outlines)].filter(Boolean).join('\n');
@@ -44,6 +45,7 @@ function guideText(prefix, ai, outlines = []) {
     `• *${prefix} phy103 exam*: one course's exam`,
     `• *${prefix} next*: tests, deadlines and exams coming up`,
     `• *${prefix} mth101*: when and where a course holds`,
+    `• *${prefix} phy101 lecturer*: who takes a course (*${prefix} lecturers* for all)`,
     ...(outlines.length ? outlineLines(prefix, outlines) : [`• *${prefix} outline phy101*: a course outline (PDF)`]),
     `• *${prefix} vectors*: a short note on a topic with its lecture slides (any topic: osmosis, hooke's law, venn diagram)`,
     `• *${prefix} vectors slides*: just the slides on a topic`,
@@ -95,7 +97,7 @@ export function isGreeting(w) {
 
 function answerFor(text, ctx) {
   const { faqs = [], schedule = {}, prefix = '.bot', isGroup = true, dmWithoutPrefix = true, now = new Date(),
-    timeZone = 'Africa/Lagos', ai = false, announcements = [], outlines = [], materials = null } = ctx;
+    timeZone = 'Africa/Lagos', ai = false, announcements = [], outlines = [], materials = null, lecturers = null } = ctx;
   const query = parsePrefixed(text, prefix, !isGroup && dmWithoutPrefix);
   if (query === null) return null;
   const w = words(query);
@@ -109,6 +111,8 @@ function answerFor(text, ctx) {
   // Greetings and thanks ("happy Sunday", "good morning all", "thank you"): just greet back.
   if (isGreeting(w)) return ai ? { ai: query } : '👋 Hello! Type *' + prefix + ' help* to see what I can do.';
   if (!w.length || (w.length <= 2 && has('help', 'menu', 'start', 'commands'))) return helpText(prefix, faqs, outlines);
+  // Who teaches a course: ".bot phy101 lecturer", "who teaches phy103", ".bot lecturers" (names only from data/lecturers.json)
+  { const r = lecturerReply(query, lecturers, prefix); if (r) return r; }
   // Course outlines: ".bot outline phy101" sends the PDF. Questions about a topic in the outline go to the AI.
   if (has('outline', 'outlines', 'syllabus') && !has('explain', 'teach', 'why', 'how', 'what', 'mean', 'means')) {
     const code = course ? course.replace(COURSE_RE, (m, a, cm, n) => `${a}${n}`).toUpperCase() : null;

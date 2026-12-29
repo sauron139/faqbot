@@ -1,0 +1,6 @@
+{
+ "note": "Who takes each course. Only names the course rep has confirmed.",
+ "courses": {
+  "PHY101": ["Dr A. Example"]
+ }
+}
